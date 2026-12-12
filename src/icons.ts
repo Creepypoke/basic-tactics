@@ -1,0 +1,16 @@
+const paths = {
+    sound: 'M1 6h3V5h2V3h2v10H6v-2H4v-1H1z M10 5h1v1h1v4h-1v1h-1z M12 2h1v1h1v2h1v6h-1v2h-1v1h-1v-2h1V4h-1z',
+    mute: 'M1 6h3V5h2V3h2v10H6v-2H4v-1H1z M10 5h1v1h1v1h1V6h1V5h1v2h-1v2h1v2h-1v-1h-1V9h-1v1h-1v1h-1V9h1V7h-1z',
+    help: 'M5 1h6v1h2v2h1v3h-1v1h-2v1H9v2H6V8h1V7h2V6h2V4h-1V3H6v1H5v2H2V3h1V2h2z M6 13h3v2H6z',
+    reset: 'M5 2h6v1h2v2h1v6h-1v2h-2v1H5v-1H3v-2H2V9h2v2h2v1h4v-1h2V5h-2V4H6v1H5v1h2v1H1V1h1v2h3z',
+    online: 'M3 2h4v1h1v4H7v1H3V7H2V3h1z M2 9h6v1h1v1h1v3H0v-3h1v-1h1z M10 3h3v1h1v3h-1v1h-3z M10 9h4v1h1v1h1v3h-5v-4h-1z',
+    move: 'M4 1h7v7h2v1h2v3H2v-2h1V7h1z M2 13h13v2H2z M0 3h3v1H0z M0 6h2v1H0z',
+    attack: 'M7 0h2v2h2v1h2v2h1v2h2v2h-2v2h-1v2h-2v1H9v2H7v-2H5v-1H3v-2H2V9H0V7h2V5h1V3h2V2h2z M6 4v1H5v1H4v4h1v1h1v1h4v-1h1v-1h1V6h-1V5h-1V4z M7 7h2v2H7z',
+    skill: 'M8 0h6l-4 6h4L4 16l2-7H2z',
+    end: 'M1 2h3l5 6-5 6H1l5-6z M8 2h3l5 6-5 6H8l5-6z',
+    heart: 'M2 2h4v1h1v1h2V3h1V2h4v1h1v1h1v5h-1v1h-1v1h-1v1h-1v1h-2v1H9v1H7v-1H6v-1H4v-1H3v-1H2v-1H1V9H0V4h1V3h1z',
+    flag: 'M2 1h2v1h6v1h5v7h-5V9H4v6H2z',
+    close: 'M2 3l1-1 5 5 5-5 1 1-5 5 5 5-1 1-5-5-5 5-1-1 5-5z'
+};
+export const icon = (name: keyof typeof paths) =>
+    `<svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" fill-rule="evenodd" d="${paths[name]}"/></svg>`;

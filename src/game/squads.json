@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Шторм",
+    "units": [
+      { "name": "Титан", "role": "Защитник", "sprite": "bot0", "hp": 7, "move": 3, "damage": 2, "range": 1, "skill": "ram" },
+      { "name": "Гром", "role": "Артиллерист", "sprite": "bot1", "hp": 4, "move": 2, "damage": 2, "range": 5, "skill": "blast" },
+      { "name": "Вектор", "role": "Разведчик", "sprite": "bot2", "hp": 5, "move": 4, "damage": 2, "range": 2, "skill": "swap" },
+      { "name": "Пульс", "role": "Инженер", "sprite": "bot3", "hp": 4, "move": 3, "damage": 1, "range": 3, "skill": "repair" }
+    ]
+  },
+  {
+    "name": "Искра",
+    "units": [
+      { "name": "Клык", "role": "Штурмовик", "sprite": "bot4", "hp": 6, "move": 3, "damage": 2, "range": 1, "skill": "drain" },
+      { "name": "Комета", "role": "Стрелок", "sprite": "bot5", "hp": 4, "move": 3, "damage": 2, "range": 4, "skill": "mark" },
+      { "name": "Блик", "role": "Охотник", "sprite": "bot6", "hp": 5, "move": 4, "damage": 2, "range": 2, "skill": "finish" },
+      { "name": "Магнит", "role": "Тактик", "sprite": "bot7", "hp": 5, "move": 3, "damage": 1, "range": 3, "skill": "pull" }
+    ]
+  }
+]
