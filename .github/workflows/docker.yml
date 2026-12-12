@@ -16,7 +16,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Tests
-        run: docker run --rm -v "$PWD:/work" -w /work oven/bun:1-alpine sh -c "bun install && bun test"
+        # зависимости ставит pnpm по lock-файлу (версия из packageManager), bun запускает тесты
+        run: docker run --rm -v "$PWD:/work" -w /work oven/bun:1-alpine sh -c "bun add -g pnpm@12.29.0 && pnpm install --frozen-lockfile && bun test"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3

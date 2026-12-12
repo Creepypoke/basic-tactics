@@ -24,12 +24,14 @@ const server = Bun.serve<Client>({
     port: Number(process.env.PORT ?? 8080),
     development: !production,
     routes: production ? {} : { '/': home },
-    fetch(req, server) {
+    async fetch(req, server) {
         const path = new URL(req.url).pathname;
         if (path === '/ws' && server.upgrade(req, { data: { code: '', side: -1 } })) return;
+        if (path === '/healthz') return new Response('ok');
         const name = path === '/' ? '/index.html' : path;
         if (/^\/[\w.-]+\.(png|js|css|woff2?|html)$/.test(name)) {
-            return new Response(Bun.file((production ? 'dist' : 'public') + name));
+            const file = Bun.file((production ? 'dist' : 'public') + name);
+            return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
         }
         return new Response('Not found', { status: 404 });
     },
