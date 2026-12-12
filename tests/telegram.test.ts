@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test';
-import { readTelegramLaunch, withRoom } from '../src/telegram';
+import { expect, mock, test } from 'bun:test';
+import { readTelegramLaunch, shareTelegramInvite, withRoom } from '../src/telegram';
 
 const code = 'A1B2C3D4';
 const launchHash = `#tgWebAppVersion=9.0&tgWebAppData=${encodeURIComponent(`start_param=${code}`)}`;
@@ -33,4 +33,37 @@ test('leaving a room suppresses the Telegram invite on reload without dropping l
     const next = withRoom(left, '00000001', true);
     expect(readTelegramLaunch(next.search, next.hash).room).toBe('00000001');
     expect(withRoom(new URL(`https://example.org/?room=${code}`), '', false).search).toBe('');
+});
+
+test('sharing passes a Telegram share URL containing the exact room link to the SDK', () => {
+    const invite = `https://t.me/basictactics_bot?startapp=${code}`;
+    const opened: string[] = [];
+    expect(shareTelegramInvite(invite, {
+        isVersionAtLeast: () => true,
+        openTelegramLink: link => opened.push(link),
+    })).toBe(true);
+    expect(opened).toHaveLength(1);
+    const share = new URL(opened[0]);
+    expect(share.origin + share.pathname).toBe('https://t.me/share/url');
+    expect(share.searchParams.get('url')).toBe(invite);
+});
+
+test('sharing falls back without opening the link on legacy Telegram clients', () => {
+    const app = { isVersionAtLeast: mock(() => false), openTelegramLink: mock() };
+    expect(shareTelegramInvite('https://example.org/?room=A1B2C3D4', app)).toBe(false);
+    expect(app.isVersionAtLeast).toHaveBeenCalledWith('7.0');
+    expect(app.openTelegramLink).not.toHaveBeenCalled();
+});
+
+test('sharing allows a copy fallback when Telegram does not expose a link opener', () => {
+    expect(shareTelegramInvite('https://example.org/?room=A1B2C3D4', { isVersionAtLeast: () => true })).toBe(false);
+});
+
+test('sharing allows a copy fallback when the Telegram link opener throws', () => {
+    const openTelegramLink = mock(() => { throw new Error('SDK unavailable'); });
+    expect(shareTelegramInvite('https://example.org/?room=A1B2C3D4', {
+        isVersionAtLeast: () => true,
+        openTelegramLink,
+    })).toBe(false);
+    expect(openTelegramLink).toHaveBeenCalledTimes(1);
 });

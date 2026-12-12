@@ -10,7 +10,7 @@ import { animateAction, effects } from './effects';
 import { icon } from './icons';
 import { journalContent } from './journal';
 import { connect, turnStatus } from './online';
-import { initTelegram, readTelegramLaunch, withRoom } from './telegram';
+import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
 import { watch } from './live';
 
@@ -300,7 +300,8 @@ function network() {
     if (online) {
         modal('Сетевая игра', `${room ? `<p>Комната <b>${room}</b> · Вы: ${squads[side].name}</p>
           <p>${connected ? 'Соперник подключён' : 'Отправьте ссылку или код второму игроку.'}</p>
-          <button data-btn="copy" class="gold">Скопировать ссылку</button>
+          ${launch.isTelegram ? '<button data-btn="share" class="gold">Поделиться в Telegram</button>' : ''}
+          <button data-btn="copy"${launch.isTelegram ? '' : ' class="gold"'}>Скопировать ссылку</button>
           <button data-btn="audience">Ссылка для зрителей</button>` : '<p>Подключение…</p>'}
           <button data-btn="restart">Выйти в локальный бой</button>`);
     } else {
@@ -397,13 +398,17 @@ document.addEventListener('click', async event => {
         case 'network': return network();
         case 'rejoin': return join(localStorage.getItem('lastRoom')!);
         case 'create': return join('');
-        case 'copy': case 'audience': {
-            const link = key === 'copy' ? invite : audience;
-            try { await navigator.clipboard.writeText(link); button.textContent = 'Ссылка скопирована'; }
+        case 'share': case 'copy': case 'audience': {
+            const link = key === 'audience' ? audience : invite;
+            if (key === 'share' && shareTelegramInvite(link)) return;
+            const copy = key === 'share' ? dialog.querySelector<HTMLElement>('[data-btn="copy"]') ?? button : button;
+            try { await navigator.clipboard.writeText(link); copy.textContent = 'Ссылка скопирована'; }
             catch {
                 const input = document.createElement('input');
                 input.value = link;
-                button.replaceWith(input);
+                input.readOnly = true;
+                input.setAttribute('aria-label', 'Ссылка для копирования');
+                copy.replaceWith(input);
                 input.select();
             }
             break;
