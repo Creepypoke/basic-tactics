@@ -23,14 +23,31 @@ type WebApp = {
     expand(): void;
     isVersionAtLeast?(version: string): boolean;
     disableVerticalSwipes?(): void;
+    openTelegramLink?(url: string): void;
 };
+
+const telegramApp = () => (window as Window & { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp;
+
+export function shareTelegramInvite(invite: string, app: Pick<WebApp, 'isVersionAtLeast' | 'openTelegramLink'> | undefined = telegramApp()) {
+    if (!app?.openTelegramLink) return false;
+    const share = new URL('https://t.me/share/url');
+    share.searchParams.set('url', invite);
+    try {
+        // Before Telegram 7.0, opening a Telegram link could close the Mini App.
+        if (!app.isVersionAtLeast?.('7.0')) return false;
+        app.openTelegramLink(share.href);
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 export function initTelegram() {
     document.documentElement.classList.add('telegram');
     const sdk = document.createElement('script');
     sdk.src = 'https://telegram.org/js/telegram-web-app.js';
     sdk.onload = () => {
-        const app = (window as Window & { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp;
+        const app = telegramApp();
         app?.ready();
         app?.expand();
         if (app?.isVersionAtLeast?.('7.7')) app.disableVerticalSwipes?.();
