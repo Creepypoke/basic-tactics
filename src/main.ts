@@ -9,7 +9,8 @@ import { skills } from './game/skills';
 import { animateAction, effects } from './effects';
 import { icon } from './icons';
 import { journalContent } from './journal';
-import { connect, telegram, turnStatus } from './online';
+import { connect, turnStatus } from './online';
+import { initTelegram, readTelegramLaunch, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
 import { watch } from './live';
 
@@ -22,6 +23,7 @@ $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = battle.units[0];
 let mode: Mode = 'deploy';
+const launch = readTelegramLaunch(location.search, location.hash);
 const live = new URLSearchParams(location.search).get('live');
 const spectator = live !== null;
 let online: ReturnType<typeof connect> | undefined;
@@ -334,7 +336,7 @@ function join(code: string) {
         if (first) localStorage.setItem('lastRoom', room);
         invite = data.telegram ? `https://t.me/${data.telegram}?startapp=${room}` : `${location.origin}/?room=${room}`;
         audience = `${location.origin}/?live=${data.watch}`;
-        history.replaceState(null, '', `?room=${room}${location.hash}`);
+        history.replaceState(null, '', withRoom(new URL(location.href), room, launch.isTelegram));
         if (connected && dialog.querySelector('[data-btn="copy"],[data-btn="restart"]') && battle.winner === null) dialog.close();
         if (!connected && (first || dialog.querySelector('[data-btn="copy"]'))) network();
         header();
@@ -347,7 +349,7 @@ function join(code: string) {
 function reset() {
     online?.close();
     online = undefined;
-    history.replaceState(null, '', location.pathname + location.hash);
+    history.replaceState(null, '', withRoom(new URL(location.href), '', launch.isTelegram));
     battle = newBattle();
     dialog.close();
     header();
@@ -412,11 +414,9 @@ document.addEventListener('click', async event => {
 
 header();
 render();
+if (launch.isTelegram) initTelegram();
 if (live !== null) {
     if (wide.matches) openJournal();
     watch(live, battle, refresh);
-} else {
-    const code = telegram();
-    if (code && /^[a-f0-9]{8}$/i.test(code)) join(code.toUpperCase());
-}
+} else if (launch.room) join(launch.room);
 registerWebMCP(session, act);

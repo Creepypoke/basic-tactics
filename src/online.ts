@@ -68,23 +68,3 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
         close() { stopped = true; pending?.(null); clearTimeout(retry); ws.close(); }
     };
 }
-
-export function telegram() {
-    const hash = new URLSearchParams(location.hash.slice(1));
-    const query = new URLSearchParams(location.search);
-    if (hash.has('tgWebAppVersion') || query.has('tgWebAppStartParam')) {
-        const sdk = document.createElement('script');
-        sdk.src = 'https://telegram.org/js/telegram-web-app.js';
-        sdk.onload = () => {
-            const app = (window as Window & { Telegram?: { WebApp: {
-                ready(): void; expand(): void; disableVerticalSwipes?(): void;
-            } } }).Telegram?.WebApp;
-            app?.ready();
-            app?.expand();
-            app?.disableVerticalSwipes?.();
-        };
-        document.head.append(sdk);
-    }
-    return query.get('room') || query.get('tgWebAppStartParam') ||
-        new URLSearchParams(hash.get('tgWebAppData') || '').get('start_param');
-}
