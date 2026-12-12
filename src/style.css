@@ -54,6 +54,10 @@ h1 img { width: 47px; margin-right: 5px }
 .top .network { color: var(--cyan); margin-left: auto; padding: 0 16px; border-color: #3a6991; background: #1b3050; font-size: 15px }
 .top [data-btn=journal] { padding: 0 14px; font-size: 15px }
 .top [aria-expanded=true] { border-color: var(--gold); color: var(--gold) }
+.broadcast { justify-content: center }
+.broadcast strong { color: var(--team); font: 18px var(--title) }
+.broadcast #live { color: var(--gold); text-align: center; font-weight: 700 }
+.broadcast #pause { padding-inline: 12px }
 .short { display: none }
 main {
     --size: min(594px, max(460px, 100dvh - 224px), calc(100vw - 416px));
@@ -80,6 +84,7 @@ main {
 .team1.team { flex-direction: row-reverse }
 .team strong { font: 27px var(--pixel); margin: 5px 0 0 auto; color: white; text-shadow: 0 3px #666e91 }
 .team1 strong { margin: 5px auto 0 0 }
+.deploying .team strong { font: 20px var(--title); margin-top: 0 }
 .round {
     white-space: nowrap;
     margin: 0 18px; padding: 2px 20px; border-inline: 2px solid #353d5c;
@@ -104,6 +109,17 @@ main {
 .rock::before { content: ''; position: absolute; inset: -6% 0 6%; background: url('../public/rock.png') center/contain }
 .beacon { background-image: url('../public/beacon.png') }
 #board button::after { content: ''; position: absolute; inset: 0; pointer-events: none }
+#board [data-zone="0"] { --zone: #66d8ff }
+#board [data-zone="1"] { --zone: #ff7773 }
+#board [data-zone]:not([data-zone=""])::after {
+    background: color-mix(in srgb, var(--zone) 24%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zone) 65%, transparent);
+}
+#board [data-zone][data-hint=deploy]::after {
+    background: radial-gradient(circle, white 0 7%, var(--zone) 8% 12%, transparent 13%),
+        color-mix(in srgb, var(--zone) 44%, transparent);
+    box-shadow: inset 0 0 0 2px var(--zone);
+}
 #board [data-hint=move]::after {
     background: radial-gradient(circle, #c0faff 0 8%, #318bc6 9% 12%, transparent 13%), #008fdb63;
     box-shadow: inset 0 0 0 2px #77deffd1;
@@ -138,11 +154,28 @@ main {
 .bot b { position: absolute; right: 0; top: 10%; background: #b51844; padding: 0 4px; font-size: 14px }
 .spent img, .dead { filter: grayscale(.85); opacity: .65 }
 .dead img { opacity: .28 }
-#board em {
-    position: absolute; z-index: 5; font: 20px var(--pixel); color: #fff3bb;
-    text-shadow: 2px 2px 0 #40122e; animation: damage 950ms forwards;
+#effects {
+    position: absolute; inset: 0; z-index: 5; pointer-events: none;
+    overflow: clip; overflow-clip-margin: 5px;
 }
-@keyframes damage { to { transform: translateY(-200%); opacity: 0 } }
+#effects span {
+    position: absolute; display: grid; place-items: center; grid-template-columns: 100%;
+    width: calc(100% / var(--cols)); aspect-ratio: 1; opacity: 0;
+}
+#effects img, #effects svg { width: 100%; height: 100% }
+#effects svg { filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 2px 0 #291a47) }
+#effects i { width: 12%; aspect-ratio: 1; background: currentColor; box-shadow: 0 0 4px }
+#effects .bolt {
+    width: 85%; height: 9%; background: white; box-shadow: 0 0 0 2px, 0 0 9px 3px;
+}
+#effects em {
+    font: clamp(12px, 3.6cqw, 21px) var(--pixel);
+    text-shadow: -2px 0 #32162e, 2px 0 #32162e, 0 -2px #32162e, 0 2px #32162e, 0 4px #32162e;
+}
+#effects b {
+    padding: 3px 6px; white-space: nowrap; background: #10152df2; border: 1px solid;
+    box-shadow: 0 2px #0c1025; font: clamp(11px, 2.8cqw, 16px) var(--title);
+}
 .control { flex: 1; display: flex; flex-direction: column; padding: 0 18px 18px; gap: 15px }
 .turn {
     display: flex; align-items: center; gap: 10px; color: var(--team); font: 19px var(--title);
@@ -160,6 +193,23 @@ small { display: block; color: var(--muted); font: 500 14px/1.26 'Golos Text Var
 }
 .roster img { width: 94%; margin-bottom: 8% }
 .roster .hp { position: absolute; width: 83%; bottom: 6% }
+.roster .placed img { opacity: .48 }
+.roster .placed::after {
+    content: '✓'; position: absolute; top: 0; right: 0; padding: 0 3px;
+    background: var(--ink); color: var(--team); font-weight: 900;
+}
+.brief, .orders { grid-column: 1/-1; padding: 14px; border-radius: 6px; background: #10152d }
+.portrait {
+    position: relative; flex: 1; min-height: 84px; border: 0; box-shadow: none;
+    background: radial-gradient(ellipse closest-side, var(--tint), transparent);
+}
+.portrait img {
+    position: absolute; height: 100%; max-height: 176px; inset: 0; margin: auto;
+    filter: drop-shadow(0 6px 0 #090e2166);
+}
+.brief b { font: 17px var(--title); color: #c196ff }
+.orders { display: flex; align-items: center; gap: 12px; font-weight: 600; background: var(--tint) }
+.orders svg { color: var(--team) }
 .profile { display: flex; align-items: center; justify-content: space-between; font: 25px var(--title) }
 .profile span { display: flex; align-items: center; gap: 8px; font-size: 18px }
 .profile svg { color: #ff656f }
@@ -259,6 +309,8 @@ form button:not(.close) { width: 40% }
     .top button svg { width: 16px }
     .top [data-btn=journal] { padding: 0 6px }
     .top [data-btn=journal] span { display: none }
+    .broadcast strong, .broadcast #live { font-size: 13px }
+    .broadcast #pause { padding-inline: 6px }
     main {
         display: flex; flex-direction: column; justify-content: start; gap: 12px; margin: auto;
         width: min(100% - 24px, 514px, max(356px, 100dvh - 405px)); padding: 12px 0 20px; min-height: 0;
@@ -268,6 +320,10 @@ form button:not(.close) { width: 40% }
     .score { height: 51px; padding: 0 8px; font-size: 15px }
     .team img { width: 25px }
     .team strong { font-size: 17px; margin-top: 2px }
+    .deploying .team strong { font-size: 13px }
+    .deploying .round { padding: 0 5px; margin: 0 4px }
+    .brief, .portrait { display: none }
+    .orders { font-size: 13px; padding: 8px; gap: 8px }
     .team { gap: 4px }
     .round { margin: 0 7px; padding: 0 8px; font-size: 12px }
     .round i { height: 3px }
@@ -350,6 +406,7 @@ form button:not(.close) { width: 40% }
 @container arena (max-width: 335px) {
     .team img { display: none }
     .team strong { font-size: 15px }
+    .deploying .team strong, .deploying .round { font-size: 11px }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::after { animation: none !important }

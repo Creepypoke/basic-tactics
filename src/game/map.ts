@@ -46,7 +46,17 @@ export function loadMap(map: TiledMap) {
         }
         spawns.set(p.name, cell);
     }
-    return { width, height, tiles, spawns, beacon: tiles.indexOf('beacon') };
+    // Both sides get the same terrain after a half-turn, even on an asymmetric map.
+    const zones: number[][] = [[], []];
+    const depth = Math.max(1, Math.floor(width / 3));
+    tiles.forEach((tile, cell) => {
+        const opposite = tiles.length - 1 - cell;
+        if (cell % width < depth && tile === 'grass' && tiles[opposite] === 'grass') {
+            zones[0].push(cell);
+            zones[1].push(opposite);
+        }
+    });
+    return { width, height, tiles, spawns, zones, beacon: tiles.indexOf('beacon') };
 }
 
 export const board = loadMap(arena as TiledMap);

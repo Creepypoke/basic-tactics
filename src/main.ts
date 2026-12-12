@@ -3,13 +3,15 @@ import '@fontsource/russo-one/cyrillic-400.css';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource-variable/golos-text';
 import './style.css';
-import { newBattle, occupant, play, rounds, selectable, squads, targets, type Action, type Mode, type Unit } from './game/main';
+import { canReady, newBattle, occupant, play, rounds, selectable, squads, targets, type Action, type Mode, type Unit } from './game/main';
 import { board, coordinate, passable } from './game/map';
 import { skills } from './game/skills';
+import { animateAction, effects } from './effects';
 import { icon } from './icons';
 import { journalContent } from './journal';
 import { connect, telegram, turnStatus } from './online';
 import { registerWebMCP } from './webmcp';
+import { watch } from './live';
 
 const $ = <T extends HTMLElement = HTMLElement>(query: string) => document.querySelector<T>(query)!;
 const field = $('#board');
@@ -19,26 +21,30 @@ const wide = matchMedia('(min-width: 1180px)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = battle.units[0];
-let mode: Mode = 'move';
+let mode: Mode = 'deploy';
+const live = new URLSearchParams(location.search).get('live');
+const spectator = live !== null;
 let online: ReturnType<typeof connect> | undefined;
-let room = '', invite = '', side = -1, connected = false;
+let room = '', invite = '', audience = '', side = -1, connected = false;
 let sound = localStorage.getItem('sound') !== 'off';
 let audio: AudioContext | undefined;
 let toastTimer: number;
-const session = () => ({ battle, side: online ? side : null, connected, pending: online?.pending ?? false });
+let resultTimer: number;
+const session = () => ({ battle, side: online ? side : null, connected, pending: online?.pending ?? false, spectator });
 const canPlay = () => turnStatus(session()) === 'ready';
 
-function beep(frequency: number) {
-    if (!sound || !window.AudioContext) return;
+function beep(frequency: number, delay = 0) {
+    if (!sound || !window.AudioContext || navigator.userActivation?.hasBeenActive === false) return;
     audio ??= new AudioContext();
+    const start = audio.currentTime + delay / 1000;
     const oscillator = audio.createOscillator(), gain = audio.createGain();
     oscillator.type = 'square';
     oscillator.frequency.value = frequency;
-    gain.gain.value = 0.045;
-    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.045, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.12);
     oscillator.connect(gain).connect(audio.destination);
-    oscillator.start();
-    oscillator.stop(audio.currentTime + 0.12);
+    oscillator.start(start);
+    oscillator.stop(start + 0.12);
 }
 function toast(text: string) {
     clearTimeout(toastTimer);
@@ -47,12 +53,20 @@ function toast(text: string) {
 }
 
 function header() {
+    const journalButton = `<button data-btn="journal" aria-label="Журнал боя" aria-controls="journal" aria-expanded="${journal.open}">
+            ${icon('journal')}<span>Журнал</span></button>`;
+    if (spectator) {
+        $('header').innerHTML = `<div class="top broadcast">
+            <strong class="team0">${squads[0].name}</strong><span id="live">Связь…</span>
+            <strong class="team1">${squads[1].name}</strong>
+            <button id="pause">Пауза</button>${journalButton}</div>`;
+        return;
+    }
     $('header').innerHTML = `<div class="top">
         <h1><img src="/swords.png" alt="">BASIC <span>TACTICS</span></h1>
         <button data-btn="network" class="network" aria-label="Сетевая игра">${icon('online')}
             ${online ? room || 'Связь…' : '<span>Играть онлайн</span><span class="short">Онлайн</span>'}</button>
-        <button data-btn="journal" aria-label="Журнал боя" aria-controls="journal" aria-expanded="${journal.open}">
-            ${icon('journal')}<span>Журнал</span></button>
+        ${journalButton}
         ${online ? '' : `<button data-btn="reset" aria-label="Начать заново">${icon('reset')}</button>`}
         <button data-btn="sound" aria-label="${sound ? 'Выключить' : 'Включить'} звук">${icon(sound ? 'sound' : 'mute')}</button>
         <button data-btn="help" aria-label="Правила игры">${icon('help')}</button>
@@ -90,6 +104,7 @@ const cells = board.tiles.map((tile, cell) => {
     field.append(el);
     return el;
 });
+field.append(effects);
 
 function hp(u: Unit) {
     return `<span class="hp">${Array.from({ length: u.maxHp }, (_, i) =>
@@ -99,14 +114,17 @@ const sprite = (u: Unit) => `<img alt="" src="/${u.sprite}.png">`;
 
 function drawField() {
     const legal = targets(battle, active, mode);
-    const action = { move: 'переместиться', attack: 'атаковать', skill: `применить навык «${skills[active.skill].name}»` }[mode];
+    const action = { deploy: `высадить: ${active.name}`, move: 'переместиться', attack: 'атаковать', skill: `применить навык «${skills[active.skill].name}»` }[mode];
     cells.forEach((el, cell) => {
         const u = occupant(battle, cell);
         const target = legal.has(cell) && canPlay();
         const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[board.tiles[cell]];
         el.dataset.hint = target ? mode : '';
-        el.classList.toggle('selected', active === u && battle.winner === null);
+        const zone = battle.round === 0 ? board.zones.findIndex(cells => cells.includes(cell)) : -1;
+        el.dataset.zone = zone < 0 ? '' : String(zone);
+        el.classList.toggle('selected', active === u && battle.round > 0 && battle.winner === null);
         el.setAttribute('aria-label', `${terrain} ${coordinate(cell)}` +
+            (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
             (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') + (target ? `, ${action}` : ''));
         const html = u ? `<span class="bot team${u.side} ${u.spent ? 'spent' : ''}">
             ${hp(u)}${sprite(u)}${u.marked ? '<b>!</b>' : ''}</span>` : '';
@@ -116,8 +134,16 @@ function drawField() {
 
 function drawScore() {
     function team(id: number) {
+        const squad = battle.units.filter(u => u.side === id);
+        const placed = squad.filter(u => u.cell >= 0).length;
+        const value = battle.round ? battle.score[id] : battle.ready[id] ? 'Готов' : `${placed}/${squad.length}`;
         return `<div class="team team${id}"><img alt="" src="/crest${id}.png">
-            ${squads[id].name}<strong>${battle.score[id]}</strong></div>`;
+            ${squads[id].name}<strong>${value}</strong></div>`;
+    }
+    $('.score').classList.toggle('deploying', !battle.round);
+    if (!battle.round) {
+        $('.score').innerHTML = `${team(0)}<div class="round">Высадка</div>${team(1)}`;
+        return;
     }
     $('.score').innerHTML = `${team(0)}
         <div class="round">Раунд ${battle.round}<span> / ${rounds}</span>
@@ -139,23 +165,44 @@ function drawPanel() {
         </button>`;
     const status = over ? 'Бой завершён' : online && !connected ? (room ? 'Ожидание соперника' : 'Подключение…') :
         online ? (canPlay() ? 'Ваш ход' : 'Ход соперника') : `Ход: ${squads[battle.turn].name}`;
-    $('aside').innerHTML = `
-        <section class="panel control team${battle.turn}">
+    const roster = `
         <div class="turn"><i></i>${status}
-            <small>${online ? `Вы: ${squads[side]?.name ?? '…'}` : 'Локальный PvP'}</small>
+            <small>${spectator ? 'Просмотр' : online ? `Вы: ${squads[side]?.name ?? '…'}` : 'Локальный PvP'}</small>
         </div>
-        <div class="roster">${team.map(t => `<button aria-label="${t.name}" aria-pressed="${t === u}"
-            data-btn="unit" data-id="${t.id}" class="${!t.hp ? 'dead' : t.spent ? 'spent' : ''}">
+        <div class="roster">${team.map(t => `<button aria-label="${t.name}${!battle.round && t.cell >= 0 ? ', на поле' : ''}" aria-pressed="${t === u && (battle.round > 0 || t.cell < 0)}"
+            data-btn="unit" data-id="${t.id}" class="${!battle.round && t.cell >= 0 ? 'placed' : !t.hp ? 'dead' : t.spent ? 'spent' : ''}">
             ${sprite(t)}${hp(t)}</button>`).join('')}</div>
         <div class="profile"><div>${u.name}<small>${u.role}${u.marked ? ' · Метка' : ''}</small></div>
-            <span>${icon('heart')}${u.hp}/${u.maxHp}</span></div>
+            <span>${icon('heart')}${u.hp}/${u.maxHp}</span></div>`;
+    if (!battle.round || spectator) {
+        const confirm = canReady(battle);
+        const prompt = spectator ? 'Нажмите на бойца, чтобы узнать его характеристики.' :
+            !canPlay() ? 'Ожидайте своей очереди.' : confirm ? 'Отряд на поле. Подтвердите готовность.' :
+            'Выберите бойца и коснитесь подсвеченной клетки.';
+        $('aside').innerHTML = `<section class="panel control team${battle.turn}">
+            ${roster}
+            <button class="portrait" data-btn="unit" data-id="${u.id}" aria-label="Характеристики: ${u.name}">${sprite(u)}</button>
+            <div class="brief"><b>${skill.name}</b><small>${skill.text} · до ${skill.range} кл.</small>
+            <small>Движение: ${u.move} · Урон: ${u.damage} · Дальность: ${u.range}</small></div>
+            <div class="orders">${icon('deploy')}${prompt}</div>
+            ${confirm && canPlay() ? `<button class="gold end" data-btn="ready">Готов ${icon('ready')}</button>` : ''}
+            ${over ? '<button class="gold end" data-btn="result">Результаты</button>' : ''}
+            ${online && !connected ? '<button class="gold end" data-btn="network">Комната</button>' : ''}
+            </section>
+            <div class="panel goal">${icon('flag')}<div>${battle.round ? 'Контроль маяка' : 'Высадка по очереди'}
+            <small>${battle.round ? (owner ? `${squads[owner.side].name} удерживает маяк` : 'Маяк свободен') : 'По одному бойцу за ход'}</small></div></div>`;
+        return;
+    }
+    $('aside').innerHTML = `
+        <section class="panel control team${battle.turn}">
+        ${roster}
         <div class="actions">
             ${action('move', 'Движение', moves ? `До ${u.move} кл.` : 'Выполнено', moves)}
             ${action('attack', 'Атака', `Урон ${u.damage} · Дальность ${u.range}`)}
             ${action('skill', skill.name, ready ? `${skill.text} · до ${skill.range} кл.` : `Доступно с раунда ${u.readyAt}`, ready)}
         </div>
         <button class="gold end" data-btn="${over ? 'result' : online && !connected ? 'network' : 'end'}"
-            ${online && connected && !over && !canPlay() ? 'disabled' : ''}>
+            ${!over && online && connected && !canPlay() ? 'disabled' : ''}>
             ${over ? 'Результаты' : online && !connected ? 'Комната' : 'Завершить ход'}${icon('end')}</button>
         </section>
         <div class="panel goal">${icon('flag')}<div>Контроль маяка
@@ -175,7 +222,9 @@ function inspect(u: Unit) {
         <p>Движение: ${u.move} кл. · Урон: ${u.damage} · Дальность: ${u.range}</p>
         <p><b>${skill.name}</b> · до ${skill.range} кл.<br>${skill.text}.</p>
         ${u.marked ? '<p>Метка: следующий удар нанесёт на 2 урона больше.</p>' : ''}
-        ${u.spent ? '<p>Уже ходил в этом раунде.</p>' : ''}`);
+        ${u.readyAt > Math.max(1, battle.round) ? `<p>Навык доступен с раунда ${u.readyAt}.</p>` : ''}
+        ${!u.hp ? '<p>Боец уничтожен.</p>' : u.spent ? '<p>Уже ходил в этом раунде.</p>' : ''}`);
+    dialog.dataset.unit = String(u.id);
 }
 
 function select(u: Unit) {
@@ -184,15 +233,17 @@ function select(u: Unit) {
     }
     if (u === active || !canPlay() || !selectable(battle, u)) return inspect(u);
     active = u;
-    mode = 'move';
+    mode = battle.round ? 'move' : 'deploy';
     render();
 }
 
 function tap(cell: number) {
     beep(340);
     const u = occupant(battle, cell);
+    if (spectator) return u && inspect(u);
     if (canPlay() && targets(battle, active, mode).has(cell)) return act({ kind: mode, id: active.id, cell });
     if (u) return select(u);
+    if (!battle.round) return toast(!canPlay() ? 'Дождитесь своего хода' : canReady(battle) ? 'Нажмите «Готов»' : 'Выберите свободную клетку своей зоны');
     if (cell === board.beacon) return toast('Займите маяк до конца раунда: +2 очка');
     if (!passable(cell)) return toast('Непроходимая клетка');
     toast(!canPlay() ? 'Дождитесь своего хода' : mode === 'move' ? 'Выберите подсвеченную клетку' : 'Выберите подсвеченную цель');
@@ -200,7 +251,7 @@ function tap(cell: number) {
 
 async function act(action: Action) {
     if (!canPlay()) return false;
-    if (online) return online.send(action, battle.round);
+    if (online) return online.send(action, battle.log.length);
     const before = structuredClone(battle);
     if (!play(battle, action)) return false;
     refresh(before);
@@ -209,37 +260,27 @@ async function act(action: Action) {
 
 function refresh(before?: typeof battle) {
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
-    mode = battle.moved === null ? 'move' : 'attack';
+    mode = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
     render();
+    if (spectator && dialog.open && dialog.dataset.unit) inspect(battle.units[Number(dialog.dataset.unit)]);
     drawJournal(!before);
-    if (before) {
-        for (const u of battle.units) {
-            const prev = before.units[u.id];
-            const delta = u.hp - prev.hp;
-            if (delta) {
-                const pop = document.createElement('em');
-                pop.textContent = delta > 0 ? `+${delta}` : `${delta}`;
-                cells[u.cell].append(pop);
-                setTimeout(() => pop.remove(), 950);
-                beep(delta < 0 ? 105 : 780);
-            }
-            if (u.cell !== prev.cell) {
-                const from = cells[prev.cell], to = cells[u.cell];
-                to.querySelector('img')?.animate([
-                    { translate: `${from.offsetLeft - to.offsetLeft}px ${from.offsetTop - to.offsetTop}px` },
-                    { translate: '0px 0px' }
-                ], 220);
-            }
-        }
-        if (before.round !== battle.round) toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
-    }
-    if (battle.winner !== null) result();
-    else if (canPlay() && battle.moved !== null && !targets(battle, active, 'attack').size) {
+    if (before && before.winner !== null) return;
+    const entry = before && battle.log[before.log.length];
+    if (!before) effects.replaceChildren();
+    else if (entry) animateAction(cells, before, entry, beep);
+    if (before && before.round !== battle.round) toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
+    clearTimeout(resultTimer);
+    if (battle.winner !== null) {
+        if (entry?.kind === 'attack' || entry?.kind === 'skill') resultTimer = window.setTimeout(result, 850);
+        else result();
+    } else if (canPlay() && battle.moved !== null && !targets(battle, active, 'attack').size) {
         toast(targets(battle, active, 'skill').size ? 'Нет цели для атаки. Доступен навык' : 'Нет целей. Завершите ход');
     }
 }
 
 function modal(title: string, content: string) {
+    clearTimeout(resultTimer);
+    delete dialog.dataset.unit;
     dialog.innerHTML = `<h2>${title}</h2><button class="close" data-btn="close" aria-label="Закрыть">${icon('close')}</button>${content}`;
     if (!dialog.open) dialog.showModal();
 }
@@ -250,14 +291,15 @@ function result() {
         `<p>${battle.units.every(u => !u.hp || u.side === winner) ? 'Отряд противника уничтожен' : 'Завершены все раунды'}</p>
          <p>${squads[0].name} ${battle.score.join(' : ')} ${squads[1].name}</p>
          <button data-btn="view-log">${icon('journal')}Журнал боя</button>
-         <button class="gold" data-btn="restart">Новый локальный бой</button>
+         ${spectator ? '' : '<button class="gold" data-btn="restart">Новый локальный бой</button>'}
          ${online ? '<button data-btn="create">Создать новую комнату</button>' : ''}`);
 }
 function network() {
     if (online) {
         modal('Сетевая игра', `${room ? `<p>Комната <b>${room}</b> · Вы: ${squads[side].name}</p>
           <p>${connected ? 'Соперник подключён' : 'Отправьте ссылку или код второму игроку.'}</p>
-          <button data-btn="copy" class="gold">Скопировать ссылку</button>` : '<p>Подключение…</p>'}
+          <button data-btn="copy" class="gold">Скопировать ссылку</button>
+          <button data-btn="audience">Ссылка для зрителей</button>` : '<p>Подключение…</p>'}
           <button data-btn="restart">Выйти в локальный бой</button>`);
     } else {
         const last = localStorage.getItem('lastRoom');
@@ -291,6 +333,7 @@ function join(code: string) {
         ({ battle, side, connected, code: room } = data);
         if (first) localStorage.setItem('lastRoom', room);
         invite = data.telegram ? `https://t.me/${data.telegram}?startapp=${room}` : `${location.origin}/?room=${room}`;
+        audience = `${location.origin}/?live=${data.watch}`;
         history.replaceState(null, '', `?room=${room}${location.hash}`);
         if (connected && dialog.querySelector('[data-btn="copy"],[data-btn="restart"]') && battle.winner === null) dialog.close();
         if (!connected && (first || dialog.querySelector('[data-btn="copy"]'))) network();
@@ -318,6 +361,7 @@ document.addEventListener('click', async event => {
     if (key !== 'sound') beep(480);
     switch (key) {
         case 'unit': return select(battle.units[Number(button.dataset.id)]);
+        case 'ready': return act({ kind: 'ready' });
         case 'move': case 'attack': case 'skill': {
             mode = key;
             render();
@@ -339,6 +383,7 @@ document.addEventListener('click', async event => {
             beep(560);
             return header();
         case 'help': return modal('Правила боя', `
+            <p>Сначала высадите бойцов по очереди, по одному в своей зоне. Выберите портрет и подсвеченную клетку. После последнего бойца нажмите <b>Готов</b>. Бой начнётся, когда подтвердят оба игрока.</p>
             <p>Вдвоём на одном экране или по сети. За <b>5 раундов</b> наберите больше очков или уничтожьте весь отряд соперника. При равном счёте — ничья.</p>
             <p><b>+2</b> за каждого уничтоженного врага. <b>+2</b> за бойца на золотом маяке в конце раунда.</p>
             <p>Ходите по очереди каждым бойцом один раз за раунд. Выберите портрет, затем подсвеченную клетку. Перемещение необязательно. После него нельзя сменить бойца.</p>
@@ -350,21 +395,28 @@ document.addEventListener('click', async event => {
         case 'network': return network();
         case 'rejoin': return join(localStorage.getItem('lastRoom')!);
         case 'create': return join('');
-        case 'copy':
-            try { await navigator.clipboard.writeText(invite); button.textContent = 'Ссылка скопирована'; }
+        case 'copy': case 'audience': {
+            const link = key === 'copy' ? invite : audience;
+            try { await navigator.clipboard.writeText(link); button.textContent = 'Ссылка скопирована'; }
             catch {
                 const input = document.createElement('input');
-                input.value = invite;
+                input.value = link;
                 button.replaceWith(input);
                 input.select();
             }
             break;
+        }
         case 'close': return dialog.close();
     }
 });
 
 header();
 render();
-const code = telegram();
-if (code && /^[a-f0-9]{8}$/i.test(code)) join(code.toUpperCase());
+if (live !== null) {
+    if (wide.matches) openJournal();
+    watch(live, battle, refresh);
+} else {
+    const code = telegram();
+    if (code && /^[a-f0-9]{8}$/i.test(code)) join(code.toUpperCase());
+}
 registerWebMCP(session, act);

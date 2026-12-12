@@ -1,4 +1,11 @@
 const paths = {
+    deploy: 'M6 1h4v6h4l-6 6-6-6h4z M1 13h3v1h8v-1h3v3H1z',
+    ready: 'M1 8l2-2 4 4 7-8 2 2-9 11z',
+    burst: 'M7 0h2v4h2V3h2V2h1v2h-1v2h-1v1h4v2h-4v2h1v1h1v2h-2v-1h-2v-1H9v4H7v-4H5v1H4v1H2v-2h1v-2h1V9H0V7h4V5H3V4H2V2h2v1h2v1h1z',
+    ring: 'M5 0h6v1h2v2h2v2h1v6h-1v2h-2v2h-2v1H5v-1H3v-2H1v-2H0V5h1V3h2V1h2z M5 1v1H3v2H2v1H1v6h1v1h1v2h2v1h6v-1h2v-2h1v-1h1V5h-1V4h-1V2h-2V1z',
+    lock: 'M0 0h6v2H2v4H0z M10 0h6v6h-2V2h-4z M0 10h2v4h4v2H0z M14 10h2v6h-6v-2h4z M7 5h2v2h2v2H9v2H7V9H5V7h2z',
+    plus: 'M6 1h4v5h5v4h-5v5H6v-5H1V6h5z',
+    slash: 'M0 16v-3h2v-2h2V9h2V7h2V5h2V4h2V2h2V1h2v2h-1v2h-2v2h-2v2H9v2H7v2H5v1H3v2z',
     journal: 'M3 1h11v14H3v-2H1v-2h2V9H1V7h2V5H1V3h2z M5 3v10h7V3z M6 5h5v1H6z M6 8h5v1H6z M6 11h3v1H6z',
     sound: 'M1 6h3V5h2V3h2v10H6v-2H4v-1H1z M10 5h1v1h1v4h-1v1h-1z M12 2h1v1h1v2h1v6h-1v2h-1v1h-1v-2h1V4h-1z',
     mute: 'M1 6h3V5h2V3h2v10H6v-2H4v-1H1z M10 5h1v1h1v1h1V6h1V5h1v2h-1v2h1v2h-1v-1h-1V9h-1v1h-1v1h-1V9h1V7h-1z',

@@ -1,15 +1,58 @@
 import { expect, test } from 'bun:test';
-import { newBattle, play, selectable, targets, type Battle } from '../src/game/main';
+import { canReady, newBattle, occupant, play, selectable, targets, type Battle } from '../src/game/main';
 import { board } from '../src/game/map';
 import { journalContent } from '../src/journal';
+import { deployedBattle } from './setup';
 
 function skip(state: Battle) {
     const unit = state.units.find(u => selectable(state, u))!;
     expect(play(state, { kind: 'end', id: unit.id })).toBe(true);
 }
 
-test('a move commits only that unit; a blocked cell or second move consumes nothing', () => {
+test('deployment alternates, accepts only free paired cells and waits for both squads', () => {
     const state = newBattle();
+    expect(state.units.every(u => u.cell === -1)).toBe(true);
+    expect(occupant(state, -1)).toBeUndefined();
+    const [blue, red] = board.zones;
+    expect(new Set(blue.map(cell => board.tiles.length - 1 - cell))).toEqual(new Set(red));
+    for (const cell of [...blue, ...red]) expect(board.tiles[cell]).toBe('grass');
+    expect(blue.some(cell => red.includes(cell))).toBe(false);
+    expect(blue.length).toBeGreaterThan(4);
+    expect(play(state, { kind: 'ready' })).toBe(false);
+    expect(play(state, { kind: 'end', id: 0 })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 0, cell: red[0] })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 0, cell: board.beacon })).toBe(false);
+    expect(state.log).toHaveLength(0);
+    expect(play(state, { kind: 'deploy', id: 2, cell: blue[0] })).toBe(true);
+    expect(play(state, { kind: 'deploy', id: 0, cell: blue[1] })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 4, cell: red[0] })).toBe(true);
+    expect(play(state, { kind: 'deploy', id: 2, cell: blue[1] })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 1, cell: blue[0] })).toBe(false);
+    expect(play(state, { kind: 'move', id: 2, cell: blue[1] })).toBe(false);
+    for (const [id, cell] of [[0, blue[1]], [6, red[1]], [1, blue[2]], [5, red[2]], [3, blue[3]]]) {
+        expect(play(state, { kind: 'deploy', id, cell })).toBe(true);
+    }
+    expect(canReady(state)).toBe(true);
+    expect(play(state, { kind: 'ready' })).toBe(true);
+    expect(state.ready).toEqual([true, false]);
+    expect(state.turn).toBe(1);
+    expect(play(state, { kind: 'ready' })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 7, cell: red[3] })).toBe(true);
+    expect(state.round).toBe(0);
+    expect(play(state, { kind: 'end', id: 7 })).toBe(false);
+    expect(play(state, { kind: 'ready' })).toBe(true);
+    expect(state.round).toBe(1);
+    expect(state.turn).toBe(0);
+    expect(state.score).toEqual([0, 0]);
+    expect(occupant(state, blue[0])?.id).toBe(2);
+    expect(state.units.filter(u => selectable(state, u))).toHaveLength(4);
+    expect(play(state, { kind: 'ready' })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 0, cell: blue[4] })).toBe(false);
+    expect(journalContent(state)).toContain('Высадка');
+});
+
+test('a move commits only that unit; a blocked cell or second move consumes nothing', () => {
+    const state = deployedBattle();
     expect(play(state, { kind: 'move', id: 0, cell: 29 })).toBe(false); // rock
     expect(play(state, { kind: 'move', id: 0, cell: 46 })).toBe(false); // ally
     expect(play(state, { kind: 'move', id: 0, cell: 41 })).toBe(true);
@@ -18,13 +61,13 @@ test('a move commits only that unit; a blocked cell or second move consumes noth
     expect(play(state, { kind: 'attack', id: 0, cell: 42 })).toBe(true);
     expect(state.units[4].hp).toBe(4);
     expect(state.turn).toBe(1);
-    expect(state.log.map(e => e.kind)).toEqual(['move', 'attack']);
+    expect(state.log.filter(e => e.round).map(e => e.kind)).toEqual(['move', 'attack']);
     expect(journalContent(state)).toContain('3:5 → 6:5');
     expect(journalContent(state)).toContain('Атака → Клык');
 });
 
 test('a straight attack cannot cross a row boundary or a friendly unit', () => {
-    const state = newBattle();
+    const state = deployedBattle();
     const gunner = state.units[1];
     gunner.cell = 40;
     state.units[4].cell = 45;
@@ -34,7 +77,7 @@ test('a straight attack cannot cross a row boundary or a friendly unit', () => {
 });
 
 test('the beacon scores only at round end, with alternating initiative and a five-round cutoff', () => {
-    const state = newBattle();
+    const state = deployedBattle();
     expect(play(state, { kind: 'move', id: 0, cell: board.beacon })).toBe(true);
     for (let i = 0; i < 7; i++) skip(state);
     expect(state.score).toEqual([0, 0]);
@@ -51,13 +94,13 @@ test('the beacon scores only at round end, with alternating initiative and a fiv
 });
 
 test('a tie is possible when nobody scores', () => {
-    const state = newBattle();
+    const state = deployedBattle();
     for (let i = 0; i < 40; i++) skip(state);
     expect(state.winner).toBe('draw');
 });
 
 test('a ram removes an enemy from the beacon and spends the next round on cooldown', () => {
-    const state = newBattle();
+    const state = deployedBattle();
     state.units[4].cell = board.beacon;
     play(state, { kind: 'move', id: 0, cell: 39 });
     expect(play(state, { kind: 'skill', id: 0, cell: 40 })).toBe(true);
@@ -70,7 +113,7 @@ test('a ram removes an enemy from the beacon and spends the next round on cooldo
 });
 
 test('mark and finish combine, awarding a single kill and skipping a destroyed unit', () => {
-    const state = newBattle();
+    const state = deployedBattle();
     state.turn = 1;
     state.units[2].cell = 40;
     state.units[5].cell = 49;
@@ -85,7 +128,7 @@ test('mark and finish combine, awarding a single kill and skipping a destroyed u
 });
 
 test('eliminating the last enemies immediately wins even when behind on points', () => {
-    const state = newBattle();
+    const state = deployedBattle();
     state.score[1] = 8;
     state.units[1].cell = 39;
     state.units[4].cell = 40;
@@ -103,7 +146,7 @@ test('eliminating the last enemies immediately wins even when behind on points',
 });
 
 test('journal preserves the mark and actual health changes after repair', () => {
-    const state = newBattle();
+    const state = deployedBattle();
     state.turn = 1;
     state.units[5].cell = 40;
     state.units[3].cell = 56;

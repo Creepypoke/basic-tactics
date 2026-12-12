@@ -6,8 +6,9 @@ import { icon } from './icons';
 const position = (cell: number) => coordinate(cell) + (cell === board.beacon ? ' (маяк)' : '');
 const route = (from: number, to: number) => `${position(from)} → ${position(to)}`;
 
-function describe(entry: Battle['log'][number], units: Battle['units']) {
+function describe(entry: Exclude<Battle['log'][number], { kind: 'ready' }>, units: Battle['units']) {
     switch (entry.kind) {
+        case 'deploy': return `Высадка → ${position(entry.to)}`;
         case 'move': return route(entry.from, entry.to);
         case 'end': return 'Завершение хода';
         case 'flag': return `Контроль маяка · <b>+${entry.points} очка</b>`;
@@ -28,10 +29,14 @@ function describe(entry: Battle['log'][number], units: Battle['units']) {
 
 export function journalContent({ units, log, round, winner, score }: Battle) {
     let html = '';
-    for (let i = 1; i <= round; i++) {
-        html += `<section><h3>Раунд ${i}</h3>`;
+    for (let i = 0; i <= round; i++) {
+        html += `<section><h3>${i ? `Раунд ${i}` : 'Высадка'}</h3>`;
         for (const entry of log) {
             if (entry.round !== i) continue;
+            if (entry.kind === 'ready') {
+                html += `<div class="record team${entry.side}">${icon('ready')}<div class="actor">${squads[entry.side].name} · Готов</div></div>`;
+                continue;
+            }
             const u = units[entry.id];
             html += `<div class="record team${u.side} ${entry.kind}">
                 ${icon(entry.kind)}<div><div class="actor">${u.name}<span>${squads[u.side].name}</span></div>

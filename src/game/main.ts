@@ -13,18 +13,21 @@ export type Unit = (typeof squads)[number]['units'][number] & {
     marked: boolean;
     readyAt: number;
 };
-export type Mode = 'move' | 'attack' | 'skill';
-export type Action = { kind: Mode | 'end'; id: number; cell?: number };
+export type Mode = 'deploy' | 'move' | 'attack' | 'skill';
+export type Action = { kind: Mode | 'end'; id: number; cell?: number } | { kind: 'ready' };
 type Effect = { id: number; from: number; to: number; delta: number; hp: number; mark: number };
-type LogEntry = { round: number; id: number } & (
+type UnitEntry = { round: number; id: number } & (
+    | { kind: 'deploy'; to: number }
     | { kind: 'move'; from: number; to: number }
-    | { kind: 'attack' | 'skill'; target: number; effects: Effect[]; points: number }
+    | { kind: 'attack' | 'skill'; target: number; cell: number; effects: Effect[]; points: number }
     | { kind: 'end' }
     | { kind: 'flag'; points: number }
 );
+type LogEntry = UnitEntry | { round: 0; kind: 'ready'; side: number };
 export type Battle = {
     units: Unit[];
     log: LogEntry[];
+    ready: boolean[];
     round: number;
     turn: number;
     moved: number | null;
@@ -37,28 +40,37 @@ export function newBattle(): Battle {
     if (squads.length !== 2) throw new Error('Expected two squads');
     squads.forEach((squad, side) => {
         if (!squad.units.length || squad.units.length > 4) throw new Error('Expected 1–4 units');
-        squad.units.forEach((unit, i) => {
-            const cell = board.spawns.get(`${side ? 'b' : 'a'}${i + 1}`);
-            if (cell === undefined || !Object.hasOwn(skills, unit.skill) ||
+        if (board.zones[side].length < squad.units.length) throw new Error('Not enough deployment cells');
+        squad.units.forEach(unit => {
+            if (!Object.hasOwn(skills, unit.skill) ||
                 ![unit.hp, unit.damage, unit.range, unit.move].every(n => Number.isInteger(n) && n > 0)) {
-                throw new Error(`Invalid spawn or unit: ${unit.name}`);
+                throw new Error(`Invalid unit: ${unit.name}`);
             }
-            units.push({ ...unit, id: units.length, side, cell, maxHp: unit.hp,
+            units.push({ ...unit, id: units.length, side, cell: -1, maxHp: unit.hp,
                 spent: false, marked: false, readyAt: 1 });
         });
     });
-    return { units, log: [], round: 1, turn: 0, moved: null, score: [0, 0], winner: null };
+    return { units, log: [], ready: [false, false], round: 0, turn: 0, moved: null, score: [0, 0], winner: null };
 }
 
-export const occupant = (state: Battle, cell: number) => state.units.find(u => u.hp && u.cell === cell);
+export const occupant = (state: Battle, cell: number) => state.units.find(u => u.hp && u.cell >= 0 && u.cell === cell);
+export const canReady = (state: Battle) => state.round === 0 && !state.ready[state.turn] &&
+    state.units.every(u => u.side !== state.turn || u.cell >= 0);
 export const selectable = (state: Battle, u: Unit) =>
     state.winner === null && u.side === state.turn && u.hp > 0 && !u.spent &&
+    (state.round === 0 ? u.cell < 0 : u.cell >= 0) &&
     (state.moved === null || state.moved === u.id);
 
 // Movement follows open tiles. Attacks follow a ray; skills use Manhattan distance.
 export function targets(state: Battle, u: Unit, mode: Mode) {
     const cells = new Set<number>();
     if (!selectable(state, u)) return cells;
+    if (state.round === 0) {
+        if (mode === 'deploy') for (const cell of board.zones[u.side]) {
+            if (!occupant(state, cell)) cells.add(cell);
+        }
+        return cells;
+    }
     if (mode === 'move') {
         if (state.moved !== null) return cells;
         let edge = [u.cell];
@@ -96,15 +108,33 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
 }
 
 export function play(state: Battle, action: Action): boolean {
-    if (!action || !Number.isInteger(action.id)) return false;
+    if (!action || typeof action !== 'object') return false;
+    if (action.kind === 'ready') {
+        if (!canReady(state) || 'cell' in action || 'id' in action) return false;
+        state.log.push({ round: 0, kind: 'ready', side: state.turn });
+        state.ready[state.turn] = true;
+        if (state.ready.every(Boolean)) {
+            state.round = 1;
+            state.turn = 0;
+        } else state.turn = 1 - state.turn;
+        return true;
+    }
+    if (!Number.isInteger(action.id)) return false;
     const actor = state.units[action.id];
     if (!actor || !selectable(state, actor)) return false;
     const { id, kind, cell } = action;
     const { round, log } = state;
     if (kind === 'end') {
+        if (!round || cell !== undefined) return false;
         log.push({ round, id, kind });
     } else {
         if (cell === undefined || !targets(state, actor, kind).has(cell)) return false;
+        if (kind === 'deploy') {
+            actor.cell = cell;
+            log.push({ round, id, kind, to: cell });
+            if (!canReady(state) && !state.ready[1 - state.turn]) state.turn = 1 - state.turn;
+            return true;
+        }
         if (kind === 'move') {
             log.push({ round, id, kind, from: actor.cell, to: cell });
             actor.cell = cell;
@@ -129,7 +159,7 @@ export function play(state: Battle, action: Action): boolean {
                 effects.push({ id: u.id, from: prev.cell, to: u.cell, delta, hp: u.hp, mark });
             }
         }
-        log.push({ round, id, kind, target: target.id, effects, points });
+        log.push({ round, id, kind, target: target.id, cell, effects, points });
     }
     actor.spent = true;
     state.moved = null;
