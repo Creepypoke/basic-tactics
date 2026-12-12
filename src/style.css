@@ -12,6 +12,13 @@
 }
 * { box-sizing: border-box }
 body { margin: 0; min-height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) }
+.telegram {
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+}
+.telegram body { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left) }
 body::before {
     content: ''; position: fixed; inset: 0; z-index: -1;
     background: url('../public/dusk.png') center / 100% 100% no-repeat;
@@ -246,6 +253,12 @@ small { display: block; color: var(--muted); font: 500 14px/1.26 'Golos Text Var
 }
 #toast:empty { display: none }
 dialog { padding: 24px; width: min(420px, 92vw); color: inherit; max-height: 85dvh }
+.telegram dialog:modal {
+    inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px);
+    max-height: calc(85dvh - var(--safe-top) - var(--safe-bottom));
+}
+.telegram #toast { bottom: max(14px, var(--safe-bottom)) }
 dialog::backdrop { background: #080b20ba }
 dialog h2 { font: 23px var(--title); color: var(--gold); padding-right: 32px }
 dialog p { color: #d6dcf3; line-height: 1.5 }
@@ -349,6 +362,7 @@ form button:not(.close) { width: 40% }
     .goal svg { width: 20px }
     .goal b { font-size: 15px }
     #toast { bottom: auto; top: 6px; font-size: 13px }
+    .telegram #toast { bottom: auto; top: calc(var(--safe-top) + 6px) }
 }
 @media (max-width: 550px) {
     .top .network span { display: none }
@@ -386,7 +400,7 @@ form button:not(.close) { width: 40% }
     .top { height: 44px; max-width: 790px }
     main {
         display: grid; width: auto; min-height: 0; justify-content: center;
-        grid-template-columns: min(100vw - 294px, max(258px, 100dvh - 124px)) 252px;
+        grid-template-columns: min(100% - 294px, max(258px, 100dvh - 124px)) 252px;
         padding: 9px 0; gap: 12px;
     }
     .arena, aside { gap: 9px }
