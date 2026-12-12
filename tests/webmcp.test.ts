@@ -10,7 +10,7 @@ function setup() {
 }
 
 test('preview returns real follow-ups without moving a unit or leaking live state', async () => {
-    const { api } = setup();
+    const { api, session } = setup();
     const before = api.state();
     const move = { id: 0, kind: 'move', cell: '6:5' };
     expect(before.legal[0].move).toContain(move.cell);
@@ -19,7 +19,9 @@ test('preview returns real follow-ups without moving a unit or leaking live stat
     expect(preview.legal).toHaveLength(1);
     expect(preview.legal[0].attack).toContain('7:5');
     expect(api.state()).toEqual(before);
+    expect(session.battle.log).toHaveLength(0);
     expect((await api.play(move)).legal).toEqual(preview.legal);
+    expect(session.battle.log).toHaveLength(1);
     expect((await api.play({ id: 1, kind: 'end' })).ok).toBe(false);
     const next = await api.play({ id: 0, kind: 'skill', cell: '7:5' });
     expect(next.units[4].cell).toBe('8:5');

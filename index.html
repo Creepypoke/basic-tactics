@@ -16,9 +16,14 @@
             <div class="frame"><div id="board" aria-label="Поле боя"></div></div>
         </section>
         <aside></aside>
+        <dialog id="journal" aria-labelledby="journal-title">
+            <h2 id="journal-title">Журнал боя</h2>
+            <button class="close" data-btn="journal" aria-label="Закрыть журнал"></button>
+            <div class="entries" tabindex="0"></div>
+        </dialog>
     </main>
     <div role="status" id="toast"></div>
-    <dialog></dialog>
+    <dialog id="info"></dialog>
     <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

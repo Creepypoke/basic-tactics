@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { newBattle, play, selectable, targets, type Battle } from '../src/game/main';
 import { board } from '../src/game/map';
+import { journalContent } from '../src/journal';
 
 function skip(state: Battle) {
     const unit = state.units.find(u => selectable(state, u))!;
@@ -17,6 +18,9 @@ test('a move commits only that unit; a blocked cell or second move consumes noth
     expect(play(state, { kind: 'attack', id: 0, cell: 42 })).toBe(true);
     expect(state.units[4].hp).toBe(4);
     expect(state.turn).toBe(1);
+    expect(state.log.map(e => e.kind)).toEqual(['move', 'attack']);
+    expect(journalContent(state)).toContain('3:5 → 6:5');
+    expect(journalContent(state)).toContain('Атака → Клык');
 });
 
 test('a straight attack cannot cross a row boundary or a friendly unit', () => {
@@ -42,6 +46,8 @@ test('the beacon scores only at round end, with alternating initiative and a fiv
     expect(state.score).toEqual([10, 0]);
     expect(state.winner).toBe(0);
     expect(play(state, { kind: 'end', id: 0 })).toBe(false);
+    expect(state.log.filter(e => e.kind === 'flag').map(e => e.round)).toEqual([1, 2, 3, 4, 5]);
+    expect(journalContent(state)).toContain('Победа: Шторм · 10 : 0');
 });
 
 test('a tie is possible when nobody scores', () => {
@@ -56,6 +62,7 @@ test('a ram removes an enemy from the beacon and spends the next round on cooldo
     play(state, { kind: 'move', id: 0, cell: 39 });
     expect(play(state, { kind: 'skill', id: 0, cell: 40 })).toBe(true);
     expect(state.units[4].cell).toBe(41);
+    expect(journalContent(state)).toContain('5:5 (маяк) → 6:5');
     for (let i = 0; i < 8; i++) skip(state);
     expect(state.score).toEqual([0, 0]);
     state.units[4].cell = board.beacon;
@@ -88,4 +95,26 @@ test('eliminating the last enemies immediately wins even when behind on points',
     expect(play(state, { kind: 'skill', id: 1, cell: 40 })).toBe(true);
     expect(state.winner).toBe(0);
     expect(state.score).toEqual([4, 8]);
+    const journal = journalContent(state);
+    expect(journal).toContain('Импульс → Клык');
+    expect(journal.match(/уничтожен</g)).toHaveLength(2);
+    expect(journal).toContain('+4 за уничтожение');
+    expect(journal).toContain('Победа: Шторм · 4 : 8');
+});
+
+test('journal preserves the mark and actual health changes after repair', () => {
+    const state = newBattle();
+    state.turn = 1;
+    state.units[5].cell = 40;
+    state.units[3].cell = 56;
+    expect(play(state, { kind: 'skill', id: 5, cell: 38 })).toBe(true);
+    expect(play(state, { kind: 'skill', id: 3, cell: 38 })).toBe(true);
+    const journal = journalContent(state);
+    expect(journal).toContain('Метка → Титан');
+    expect(journal).toContain('-1 ОЗ');
+    expect(journal).toContain('метка наложена');
+    expect(journal).toContain('Ремонт → Титан');
+    expect(journal).toContain('+1 ОЗ');
+    expect(journal).toContain('метка снята');
+    expect(newBattle().log).toHaveLength(0);
 });

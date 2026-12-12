@@ -1,4 +1,5 @@
 const paths = {
+    journal: 'M3 1h11v14H3v-2H1v-2h2V9H1V7h2V5H1V3h2z M5 3v10h7V3z M6 5h5v1H6z M6 8h5v1H6z M6 11h3v1H6z',
     sound: 'M1 6h3V5h2V3h2v10H6v-2H4v-1H1z M10 5h1v1h1v4h-1v1h-1z M12 2h1v1h1v2h1v6h-1v2h-1v1h-1v-2h1V4h-1z',
     mute: 'M1 6h3V5h2V3h2v10H6v-2H4v-1H1z M10 5h1v1h1v1h1V6h1V5h1v2h-1v2h1v2h-1v-1h-1V9h-1v1h-1v1h-1V9h1V7h-1z',
     help: 'M5 1h6v1h2v2h1v3h-1v1h-2v1H9v2H6V8h1V7h2V6h2V4h-1V3H6v1H5v2H2V3h1V2h2z M6 13h3v2H6z',

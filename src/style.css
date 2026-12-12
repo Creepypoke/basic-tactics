@@ -52,6 +52,8 @@ h1 span { color: var(--gold); text-shadow: 0 3px #ae6034, 0 5px #090e21 }
 h1 img { width: 47px; margin-right: 5px }
 .top button { min-width: 42px; color: #e0e5ff }
 .top .network { color: var(--cyan); margin-left: auto; padding: 0 16px; border-color: #3a6991; background: #1b3050; font-size: 15px }
+.top [data-btn=journal] { padding: 0 14px; font-size: 15px }
+.top [aria-expanded=true] { border-color: var(--gold); color: var(--gold) }
 .short { display: none }
 main {
     --size: min(594px, max(460px, 100dvh - 224px), calc(100vw - 416px));
@@ -60,6 +62,7 @@ main {
     min-height: calc(100dvh - 76px); padding: 16px 0 20px;
 }
 .arena, aside { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.arena { container: arena / inline-size }
 .panel, .frame, dialog {
     background: #181d38; border-radius: 9px; border: 2px solid #50577e;
     box-shadow: 0 0 0 3px var(--ink), 0 5px 0 3px #090d22, 0 12px 24px #070d2966,
@@ -200,6 +203,32 @@ dialog p:last-child { margin-bottom: 0 }
 dialog b { color: var(--gold) }
 dialog button:not(.close) { width: 100%; margin-top: 14px }
 .close { position: absolute; top: 15px; right: 15px; width: 42px; border: 0; box-shadow: none; background: transparent }
+#journal[open] { display: flex; flex-direction: column; padding: 0; overflow: hidden }
+#journal h2 { font-size: 20px; padding: 16px 54px 16px 16px }
+#journal .close { top: 6px; right: 6px }
+.entries { overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #50577e var(--ink); font-size: 14px }
+.entries h3 {
+    margin: 0; padding: 9px 16px; background: #10152d; color: var(--gold);
+    font: 15px var(--title); border-block: 1px solid #353d5c;
+}
+.entries section h3 { position: sticky; top: 0 }
+.entries p { margin: 16px }
+.record { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 11px 16px; border-bottom: 1px solid #353d5c }
+.record svg { width: 17px; height: 17px; color: var(--accent, var(--muted)) }
+.record.flag svg { color: var(--gold) }
+.record .actor { display: flex; justify-content: space-between; color: var(--team); font: 15px var(--title); margin-bottom: 3px }
+.actor span { font: 500 13px 'Golos Text Variable', sans-serif }
+.record small { color: #c1cae0 }
+.record small + b { display: block; margin-top: 4px }
+.damage { color: #ff9186 }
+.heal { color: #77e7aa }
+main:has(#journal[open]:not(:modal)) {
+    padding-inline: 16px;
+    grid-template-columns: minmax(0, calc(var(--size) + 20px)) 342px clamp(280px, 22vw, 320px);
+}
+#journal[open]:not(:modal) {
+    position: relative; margin: 0; width: auto; height: auto; max-height: none; contain: size;
+}
 form { display: flex; align-items: end; gap: 10px }
 input { width: 100%; padding-inline: 10px; min-width: 0 }
 form button:not(.close) { width: 40% }
@@ -212,11 +241,14 @@ form button:not(.close) { width: 40% }
     .roster button { aspect-ratio: 1.06 }
     .roster img { width: 80% }
     .score, .goal { min-height: 0; height: 66px }
+    .gold { min-height: 50px }
+}
+@container arena (max-width: 594px) {
     .score { font-size: 18px; padding: 0 12px }
     .team img { width: 32px }
     .team { gap: 6px }
+    .team strong { font-size: 21px }
     .round { margin: 0 11px; padding: 0 12px }
-    .gold { min-height: 50px }
 }
 @media (max-width: 865px) {
     body::before { background-size: cover }
@@ -225,6 +257,8 @@ form button:not(.close) { width: 40% }
     h1 img { width: 32px; margin: 0 }
     .top button, .top .network { font-size: 12px; min-height: 36px; min-width: 36px; padding: 0 6px; gap: 5px }
     .top button svg { width: 16px }
+    .top [data-btn=journal] { padding: 0 6px }
+    .top [data-btn=journal] span { display: none }
     main {
         display: flex; flex-direction: column; justify-content: start; gap: 12px; margin: auto;
         width: min(100% - 24px, 514px, max(356px, 100dvh - 405px)); padding: 12px 0 20px; min-height: 0;
@@ -260,14 +294,22 @@ form button:not(.close) { width: 40% }
     .goal b { font-size: 15px }
     #toast { bottom: auto; top: 6px; font-size: 13px }
 }
-@media (max-width: 450px) {
+@media (max-width: 550px) {
     .top .network span { display: none }
     .top .network .short { display: block }
+}
+@media (max-width: 470px) {
+    h1 img { display: none }
+}
+@media (max-width: 450px) {
     .profile { flex-direction: column; gap: 1px; align-items: flex-start; justify-content: center }
     .profile small { display: none }
 }
+@media (max-width: 412px) {
+    .top .network .short { display: none }
+}
 @media (max-width: 378px) {
-    h1 img, .top .network .short { display: none }
+    h1 { flex-direction: column; align-items: flex-start }
     .team img { width: 21px }
     .team { font-size: 13px }
     .round { font-size: 11px; padding: 0 5px; margin: 0 4px }
@@ -304,6 +346,10 @@ form button:not(.close) { width: 40% }
     .action { font-size: 11px }
     .goal { height: 40px }
     .frame { padding: 4px }
+}
+@container arena (max-width: 335px) {
+    .team img { display: none }
+    .team strong { font-size: 15px }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::after { animation: none !important }

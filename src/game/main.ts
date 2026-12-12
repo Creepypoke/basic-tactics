@@ -15,8 +15,16 @@ export type Unit = (typeof squads)[number]['units'][number] & {
 };
 export type Mode = 'move' | 'attack' | 'skill';
 export type Action = { kind: Mode | 'end'; id: number; cell?: number };
+type Effect = { id: number; from: number; to: number; delta: number; hp: number; mark: number };
+type LogEntry = { round: number; id: number } & (
+    | { kind: 'move'; from: number; to: number }
+    | { kind: 'attack' | 'skill'; target: number; effects: Effect[]; points: number }
+    | { kind: 'end' }
+    | { kind: 'flag'; points: number }
+);
 export type Battle = {
     units: Unit[];
+    log: LogEntry[];
     round: number;
     turn: number;
     moved: number | null;
@@ -39,7 +47,7 @@ export function newBattle(): Battle {
                 spent: false, marked: false, readyAt: 1 });
         });
     });
-    return { units, round: 1, turn: 0, moved: null, score: [0, 0], winner: null };
+    return { units, log: [], round: 1, turn: 0, moved: null, score: [0, 0], winner: null };
 }
 
 export const occupant = (state: Battle, cell: number) => state.units.find(u => u.hp && u.cell === cell);
@@ -91,22 +99,37 @@ export function play(state: Battle, action: Action): boolean {
     if (!action || !Number.isInteger(action.id)) return false;
     const actor = state.units[action.id];
     if (!actor || !selectable(state, actor)) return false;
-    const { kind, cell } = action;
-    if (kind !== 'end') {
+    const { id, kind, cell } = action;
+    const { round, log } = state;
+    if (kind === 'end') {
+        log.push({ round, id, kind });
+    } else {
         if (cell === undefined || !targets(state, actor, kind).has(cell)) return false;
         if (kind === 'move') {
+            log.push({ round, id, kind, from: actor.cell, to: cell });
             actor.cell = cell;
             state.moved = actor.id;
             return true;
         }
         const living = state.units.filter(u => u.hp);
+        const before = living.map(u => ({ ...u }));
         const target = occupant(state, cell)!;
         if (kind === 'attack') hit(target, actor.damage);
         else {
             skills[actor.skill].apply(actor, target, living);
             actor.readyAt = state.round + 2;
         }
-        state.score[state.turn] += 2 * living.filter(u => !u.hp).length;
+        const points = 2 * living.filter(u => !u.hp).length;
+        state.score[state.turn] += points;
+        const effects: Effect[] = [];
+        for (const prev of before) {
+            const u = state.units[prev.id];
+            const delta = u.hp - prev.hp, mark = Number(u.marked) - Number(prev.marked);
+            if (delta || mark || u.cell !== prev.cell) {
+                effects.push({ id: u.id, from: prev.cell, to: u.cell, delta, hp: u.hp, mark });
+            }
+        }
+        log.push({ round, id, kind, target: target.id, effects, points });
     }
     actor.spent = true;
     state.moved = null;
@@ -117,7 +140,11 @@ export function play(state: Battle, action: Action): boolean {
         state.turn = opponent;
     } else if (!state.units.some(u => u.hp && !u.spent)) {
         const owner = occupant(state, board.beacon);
-        if (owner) state.score[owner.side] += 2;
+        if (owner) {
+            const points = 2;
+            state.score[owner.side] += points;
+            log.push({ round, id: owner.id, kind: 'flag', points });
+        }
         if (state.round === rounds) {
             const [a, b] = state.score;
             state.winner = a === b ? 'draw' : a > b ? 0 : 1;

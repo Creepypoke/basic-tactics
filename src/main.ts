@@ -7,12 +7,16 @@ import { newBattle, occupant, play, rounds, selectable, squads, targets, type Ac
 import { board, coordinate, passable } from './game/map';
 import { skills } from './game/skills';
 import { icon } from './icons';
+import { journalContent } from './journal';
 import { connect, telegram, turnStatus } from './online';
 import { registerWebMCP } from './webmcp';
 
 const $ = <T extends HTMLElement = HTMLElement>(query: string) => document.querySelector<T>(query)!;
 const field = $('#board');
-const dialog = $<HTMLDialogElement>('dialog');
+const dialog = $<HTMLDialogElement>('#info');
+const journal = $<HTMLDialogElement>('#journal');
+const wide = matchMedia('(min-width: 1180px)');
+$('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = battle.units[0];
 let mode: Mode = 'move';
@@ -47,11 +51,34 @@ function header() {
         <h1><img src="/swords.png" alt="">BASIC <span>TACTICS</span></h1>
         <button data-btn="network" class="network" aria-label="Сетевая игра">${icon('online')}
             ${online ? room || 'Связь…' : '<span>Играть онлайн</span><span class="short">Онлайн</span>'}</button>
+        <button data-btn="journal" aria-label="Журнал боя" aria-controls="journal" aria-expanded="${journal.open}">
+            ${icon('journal')}<span>Журнал</span></button>
         ${online ? '' : `<button data-btn="reset" aria-label="Начать заново">${icon('reset')}</button>`}
         <button data-btn="sound" aria-label="${sound ? 'Выключить' : 'Включить'} звук">${icon(sound ? 'sound' : 'mute')}</button>
         <button data-btn="help" aria-label="Правила игры">${icon('help')}</button>
     </div>`;
 }
+
+function drawJournal(latest = false) {
+    if (!journal.open) return;
+    const entries = $('#journal .entries');
+    const atEnd = entries.scrollHeight - entries.clientHeight - entries.scrollTop < 4;
+    entries.innerHTML = journalContent(battle);
+    if (latest || atEnd) entries.scrollTop = entries.scrollHeight;
+}
+
+function openJournal() {
+    if (wide.matches) journal.show();
+    else journal.showModal();
+    $('header [data-btn="journal"]').setAttribute('aria-expanded', 'true');
+    drawJournal(true);
+}
+journal.onclose = () => $('header [data-btn="journal"]').setAttribute('aria-expanded', String(journal.open));
+wide.onchange = () => {
+    if (!journal.open) return;
+    journal.close();
+    openJournal();
+};
 
 field.style.setProperty('--cols', String(board.width));
 field.style.aspectRatio = `${board.width}/${board.height}`;
@@ -184,6 +211,7 @@ function refresh(before?: typeof battle) {
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
     mode = battle.moved === null ? 'move' : 'attack';
     render();
+    drawJournal(!before);
     if (before) {
         for (const u of battle.units) {
             const prev = before.units[u.id];
@@ -221,6 +249,7 @@ function result() {
     modal(winner === 'draw' ? 'Ничья' : `Победа: ${squads[winner].name}`,
         `<p>${battle.units.every(u => !u.hp || u.side === winner) ? 'Отряд противника уничтожен' : 'Завершены все раунды'}</p>
          <p>${squads[0].name} ${battle.score.join(' : ')} ${squads[1].name}</p>
+         <button data-btn="view-log">${icon('journal')}Журнал боя</button>
          <button class="gold" data-btn="restart">Новый локальный бой</button>
          ${online ? '<button data-btn="create">Создать новую комнату</button>' : ''}`);
 }
@@ -300,6 +329,10 @@ document.addEventListener('click', async event => {
             break;
         }
         case 'end': return act({ kind: 'end', id: active.id });
+        case 'journal': return journal.open ? journal.close() : openJournal();
+        case 'view-log':
+            dialog.close();
+            return openJournal();
         case 'sound':
             sound = !sound;
             localStorage.setItem('sound', sound ? 'on' : 'off');
