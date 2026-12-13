@@ -11,11 +11,11 @@
     "build": "bun build ./index.html --outdir dist --minify && cp public/*.png dist/",
     "start": "bun server.ts --production",
     "test": "bun test",
-    "check": "bun node_modules/typescript/bin/tsc"
+    "check": "tsc"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
-    "typescript": "~5.7.2"
+    "typescript": "~7.0.2"
   },
   "dependencies": {
     "@fontsource-variable/golos-text": "^5.3.1",
