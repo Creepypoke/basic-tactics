@@ -2,7 +2,6 @@
   "name": "basic-tactics",
   "description": "Mobile-first turn-based PvP tactics with Tiled maps and WebMCP support",
   "repository": "github:Creepypoke/basic-tactics",
-  "packageManager": "pnpm@12.29.0",
   "private": true,
   "version": "0.1.0",
   "license": "MIT",

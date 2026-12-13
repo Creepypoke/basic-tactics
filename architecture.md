@@ -117,6 +117,6 @@ flowchart TD
 
 ## Сборка и развёртывание
 
-[package.json](package.json) определяет команды. В режиме разработки Bun обслуживает HTML с импортами TypeScript и CSS, а ассеты берёт из `public/`. `pnpm build` собирает HTML, JS и CSS и копирует `public/*.png` в `dist/`. `pnpm start` запускает `server.ts --production` и раздаёт файлы из `dist/`. Сервер запускается из исходников, поэтому при изменении общих правил обновляйте обе части вместе.
+[package.json](package.json) определяет команды. В режиме разработки Bun обслуживает HTML с импортами TypeScript и CSS, а ассеты берёт из `public/`. `bun run build` собирает HTML, JS и CSS и копирует `public/*.png` в `dist/`. `bun run start` запускает `server.ts --production` и раздаёт файлы из `dist/`. Сервер запускается из исходников, поэтому при изменении общих правил обновляйте обе части вместе.
 
 По умолчанию используется `PORT=8080`. Для HTTPS нужен прокси, передающий запросы приложения и WebSocket Upgrade на `/ws` и `/stream` одному процессу. [Настройка Mini App](README.md#telegram-mini-app).
