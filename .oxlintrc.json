@@ -14,7 +14,14 @@
         {
             "files": ["src/game/**"],
             "rules": {
-                "eslint/no-restricted-globals": ["error", "window", "document", "localStorage", "navigator", "location"],
+                "eslint/no-restricted-globals": [
+                    "error",
+                    "window",
+                    "document",
+                    "localStorage",
+                    "navigator",
+                    "location"
+                ],
                 "eslint/no-restricted-imports": ["error", { "paths": ["bun", ".."], "patterns": ["../**", "bun:*"] }]
             }
         }

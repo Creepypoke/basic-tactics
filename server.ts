@@ -16,19 +16,31 @@ const streams = new Map<string, Room>();
 const production = process.argv.includes('--production');
 
 function commands({ battle }: Room) {
-    return JSON.stringify(battle.log.filter(e => e.kind !== 'flag').map(e => {
-        if (e.kind === 'ready') return { kind: e.kind };
-        const cell = e.kind === 'end' ? undefined : coordinate('to' in e ? e.to : e.cell);
-        return { kind: e.kind, id: e.id, cell };
-    }));
+    return JSON.stringify(
+        battle.log
+            .filter(e => e.kind !== 'flag')
+            .map(e => {
+                if (e.kind === 'ready') return { kind: e.kind };
+                const cell = e.kind === 'end' ? undefined : coordinate('to' in e ? e.to : e.cell);
+                return { kind: e.kind, id: e.id, cell };
+            })
+    );
 }
 
 function broadcast(room: Room) {
     room.updated = Date.now();
-    room.players.forEach((ws, side) => ws?.send(JSON.stringify({
-        code: ws.data.code, side, battle: room.battle, connected: room.players.every(Boolean),
-        watch: room.watch, telegram: process.env.TELEGRAM_APP
-    })));
+    room.players.forEach((ws, side) =>
+        ws?.send(
+            JSON.stringify({
+                code: ws.data.code,
+                side,
+                battle: room.battle,
+                connected: room.players.every(Boolean),
+                watch: room.watch,
+                telegram: process.env.TELEGRAM_APP
+            })
+        )
+    );
     if (server.subscriberCount(room.watch)) server.publish(room.watch, commands(room));
 }
 
@@ -37,7 +49,8 @@ const server = Bun.serve<Client>({
     development: !production,
     routes: production ? {} : { '/': home },
     async fetch(req, listener) {
-        const url = new URL(req.url), path = url.pathname;
+        const url = new URL(req.url),
+            path = url.pathname;
         if (path === '/stream') {
             const watch = url.searchParams.get('live') ?? '';
             if (listener.upgrade(req, { data: { code: watch, side: -2 } })) return undefined;
@@ -63,13 +76,25 @@ const server = Bun.serve<Client>({
         message(ws, raw) {
             if (ws.data.side === -2) return;
             let msg;
-            try { msg = JSON.parse(String(raw)); } catch { return ws.close(4000); }
+            try {
+                msg = JSON.parse(String(raw));
+            } catch {
+                return ws.close(4000);
+            }
             if (!ws.data.code) {
                 if (typeof msg?.key !== 'string' || !/^[a-f0-9]{32}$/.test(msg.key)) return ws.close(4000);
                 let code = msg.code;
                 if (code === '') {
-                    do { code = crypto.randomUUID().slice(0, 8).toUpperCase(); } while (rooms.has(code));
-                    const room: Room = { battle: newBattle(), watch: crypto.randomUUID(), keys: [], players: [null, null], updated: Date.now() };
+                    do {
+                        code = crypto.randomUUID().slice(0, 8).toUpperCase();
+                    } while (rooms.has(code));
+                    const room: Room = {
+                        battle: newBattle(),
+                        watch: crypto.randomUUID(),
+                        keys: [],
+                        players: [null, null],
+                        updated: Date.now()
+                    };
                     rooms.set(code, room);
                     streams.set(room.watch, room);
                 }
@@ -89,8 +114,14 @@ const server = Bun.serve<Client>({
             }
             const { code, side } = ws.data;
             const room = rooms.get(code);
-            if (room && room.players[side] === ws && room.players.every(Boolean) &&
-                room.battle.turn === side && play(room.battle, msg)) broadcast(room);
+            if (
+                room &&
+                room.players[side] === ws &&
+                room.players.every(Boolean) &&
+                room.battle.turn === side &&
+                play(room.battle, msg)
+            )
+                broadcast(room);
         },
         close(ws) {
             const { code, side } = ws.data;

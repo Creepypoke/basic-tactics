@@ -1,29 +1,29 @@
 <!doctype html>
 <html lang="ru">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#11142b" />
-    <link rel="icon" type="image/png" href="./public/swords.png" />
-    <title>Basic Tactics — Тактическая дуэль</title>
-</head>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <meta name="theme-color" content="#11142b" />
+        <link rel="icon" type="image/png" href="./public/swords.png" />
+        <title>Basic Tactics — Тактическая дуэль</title>
+    </head>
 
-<body>
-    <header></header>
-    <main>
-        <section class="arena">
-            <div class="score panel"></div>
-            <div class="frame"><div id="board" aria-label="Поле боя"></div></div>
-        </section>
-        <aside></aside>
-        <dialog id="journal" aria-labelledby="journal-title">
-            <h2 id="journal-title">Журнал боя</h2>
-            <button class="close" data-btn="journal" aria-label="Закрыть журнал"></button>
-            <div class="entries" tabindex="0"></div>
-        </dialog>
-    </main>
-    <div role="status" id="toast"></div>
-    <dialog id="info"></dialog>
-    <script type="module" src="./src/main.ts"></script>
-</body>
+    <body>
+        <header></header>
+        <main>
+            <section class="arena">
+                <div class="score panel"></div>
+                <div class="frame"><div id="board" aria-label="Поле боя"></div></div>
+            </section>
+            <aside></aside>
+            <dialog id="journal" aria-labelledby="journal-title">
+                <h2 id="journal-title">Журнал боя</h2>
+                <button class="close" data-btn="journal" aria-label="Закрыть журнал"></button>
+                <div class="entries" tabindex="0"></div>
+            </dialog>
+        </main>
+        <div role="status" id="toast"></div>
+        <dialog id="info"></dialog>
+        <script type="module" src="./src/main.ts"></script>
+    </body>
 </html>

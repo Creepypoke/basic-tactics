@@ -5,11 +5,13 @@ import { board } from '../src/game/map';
 export function deployedBattle() {
     const state = newBattle();
     const positions = squads.flatMap((s, side) =>
-        s.units.map((_, i) => board.spawns.get(`${side ? 'b' : 'a'}${i + 1}`)));
+        s.units.map((_, i) => board.spawns.get(`${side ? 'b' : 'a'}${i + 1}`))
+    );
     while (!state.round) {
         const unit = state.units.find(u => selectable(state, u));
-        const ok = canReady(state) ? play(state, { kind: 'ready' }) :
-            unit && play(state, { kind: 'deploy', id: unit.id, cell: positions[unit.id] });
+        const ok = canReady(state)
+            ? play(state, { kind: 'ready' })
+            : unit && play(state, { kind: 'deploy', id: unit.id, cell: positions[unit.id] });
         if (!ok) throw new Error('Invalid reference formation');
     }
     return state;

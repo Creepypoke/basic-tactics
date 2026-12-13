@@ -8,17 +8,22 @@ const route = (from: number, to: number) => `${position(from)} → ${position(to
 
 function describe(entry: Exclude<Battle['log'][number], { kind: 'ready' }>, units: Battle['units']) {
     switch (entry.kind) {
-        case 'deploy': return `Высадка → ${position(entry.to)}`;
-        case 'move': return route(entry.from, entry.to);
-        case 'end': return 'Завершение хода';
-        case 'flag': return `Контроль маяка · <b>+${entry.points} очка</b>`;
+        case 'deploy':
+            return `Высадка → ${position(entry.to)}`;
+        case 'move':
+            return route(entry.from, entry.to);
+        case 'end':
+            return 'Завершение хода';
+        case 'flag':
+            return `Контроль маяка · <b>+${entry.points} очка</b>`;
     }
     const action = entry.kind === 'attack' ? 'Атака' : skills[units[entry.id].skill].name;
     let text = `${action} → ${units[entry.target].name}`;
     for (const { id, from, to, delta, hp, mark } of entry.effects) {
         const changes = [];
         if (from !== to) changes.push(route(from, to));
-        if (delta) changes.push(`<span class="${delta > 0 ? 'heal' : 'damage'}">${delta > 0 ? '+' : ''}${delta} ОЗ</span>`);
+        if (delta)
+            changes.push(`<span class="${delta > 0 ? 'heal' : 'damage'}">${delta > 0 ? '+' : ''}${delta} ОЗ</span>`);
         if (!hp) changes.push('уничтожен');
         else if (mark) changes.push(mark > 0 ? 'метка наложена' : 'метка снята');
         text += `<small>${units[id].name}: ${changes.join(' · ')}</small>`;

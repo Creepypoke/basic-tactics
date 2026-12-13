@@ -5,7 +5,11 @@ export function readTelegramLaunch(search: string, hash: string) {
     const fragment = new URLSearchParams(hash.slice(1));
     const isTelegram = launchKeys.some(key => fragment.has(key) || query.has(key));
     const start = new URLSearchParams(fragment.get('tgWebAppData') ?? query.get('tgWebAppData') ?? '');
-    const code = query.get('room') ?? query.get('tgWebAppStartParam') ?? fragment.get('tgWebAppStartParam') ?? start.get('start_param');
+    const code =
+        query.get('room') ??
+        query.get('tgWebAppStartParam') ??
+        fragment.get('tgWebAppStartParam') ??
+        start.get('start_param');
     const room = code && /^[a-f0-9]{8}$/i.test(code) ? code.toUpperCase() : null;
     return { isTelegram, room };
 }
@@ -28,7 +32,10 @@ type WebApp = {
 
 const telegramApp = () => (window as Window & { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp;
 
-export function shareTelegramInvite(invite: string, app: Pick<WebApp, 'isVersionAtLeast' | 'openTelegramLink'> | undefined = telegramApp()) {
+export function shareTelegramInvite(
+    invite: string,
+    app: Pick<WebApp, 'isVersionAtLeast' | 'openTelegramLink'> | undefined = telegramApp()
+) {
     if (!app?.openTelegramLink) return false;
     const share = new URL('https://t.me/share/url');
     share.searchParams.set('url', invite);

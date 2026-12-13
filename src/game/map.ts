@@ -19,14 +19,22 @@ export function loadMap(map: TiledMap) {
     const { width, height, tilewidth, tileheight } = map;
     const data = map.layers.find(l => l.name === 'ground')?.data;
     const points = map.layers.find(l => l.name === 'spawns')?.objects;
-    if (map.infinite || map.orientation !== 'orthogonal' || !Array.isArray(data) || !points ||
-        data.length !== width * height || width < 2 || height < 2) {
+    if (
+        map.infinite ||
+        map.orientation !== 'orthogonal' ||
+        !Array.isArray(data) ||
+        !points ||
+        data.length !== width * height ||
+        width < 2 ||
+        height < 2
+    ) {
         throw new Error('Expected finite orthogonal Tiled map with ground and spawns');
     }
     const types = new Map<number, string>();
-    for (const set of map.tilesets) for (const tile of set.tiles ?? []) {
-        types.set(set.firstgid + tile.id, tile.type);
-    }
+    for (const set of map.tilesets)
+        for (const tile of set.tiles ?? []) {
+            types.set(set.firstgid + tile.id, tile.type);
+        }
     const tiles = data.map(gid => {
         // The four high bits in Tiled encode transformations, not terrain.
         const type = types.get(gid & 0x0fffffff);
@@ -38,10 +46,17 @@ export function loadMap(map: TiledMap) {
     if (tiles.filter(t => t === 'beacon').length !== 1) throw new Error('Expected exactly one beacon');
     const spawns = new Map<string, number>();
     for (const p of points) {
-        const x = Math.floor(p.x / tilewidth), y = Math.floor(p.y / tileheight);
+        const x = Math.floor(p.x / tilewidth),
+            y = Math.floor(p.y / tileheight);
         const cell = y * width + x;
-        if (!p.point || x < 0 || x >= width || tiles[cell] !== 'grass' ||
-            spawns.has(p.name) || [...spawns.values()].includes(cell)) {
+        if (
+            !p.point ||
+            x < 0 ||
+            x >= width ||
+            tiles[cell] !== 'grass' ||
+            spawns.has(p.name) ||
+            [...spawns.values()].includes(cell)
+        ) {
             throw new Error(`Invalid spawn: ${p.name}`);
         }
         spawns.set(p.name, cell);
@@ -60,12 +75,11 @@ export function loadMap(map: TiledMap) {
 }
 
 export const board = loadMap(arena);
-export const coordinate = (cell: number) => `${cell % board.width + 1}:${Math.floor(cell / board.width) + 1}`;
+export const coordinate = (cell: number) => `${(cell % board.width) + 1}:${Math.floor(cell / board.width) + 1}`;
 export function distance(a: number, b: number) {
     const w = board.width;
-    return Math.abs(a % w - b % w) + Math.abs(Math.floor(a / w) - Math.floor(b / w));
+    return Math.abs((a % w) - (b % w)) + Math.abs(Math.floor(a / w) - Math.floor(b / w));
 }
 export const adjacent = (cell: number) =>
-    [cell - 1, cell + 1, cell - board.width, cell + board.width]
-        .filter(n => board.tiles[n] && distance(cell, n) === 1);
+    [cell - 1, cell + 1, cell - board.width, cell + board.width].filter(n => board.tiles[n] && distance(cell, n) === 1);
 export const passable = (cell: number) => board.tiles[cell] === 'grass' || board.tiles[cell] === 'beacon';

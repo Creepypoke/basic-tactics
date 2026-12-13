@@ -12,15 +12,15 @@
 
 ## Куда вносить изменения
 
-| Задача | Исходники и связанные проверки |
-|---|---|
-| Ходы, допустимые клетки, счёт, победа | `src/game/main.ts`, `tests/battle.test.ts` |
-| Параметры бойцов и эффекты | `src/game/squads.json`, `src/game/skills.ts`, спрайты `public/*.png` |
-| Карта и координаты | `src/game/arena.tmj`, `src/game/map.ts`, `public/terrain.png` |
-| Управление, HUD, звук и адаптивность | `index.html`, `src/main.ts`, `src/style.css`, `src/icons.ts` |
-| Комнаты, реконнект | `server.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts` |
-| Запуск из Telegram | `src/telegram.ts`, `tests/telegram.test.ts` |
-| WebMCP и браузерный API | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README |
+| Задача                                | Исходники и связанные проверки                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------------- |
+| Ходы, допустимые клетки, счёт, победа | `src/game/main.ts`, `tests/battle.test.ts`                                       |
+| Параметры бойцов и эффекты            | `src/game/squads.json`, `src/game/skills.ts`, спрайты `public/*.png`             |
+| Карта и координаты                    | `src/game/arena.tmj`, `src/game/map.ts`, `public/terrain.png`                    |
+| Управление, HUD, звук и адаптивность  | `index.html`, `src/main.ts`, `src/style.css`, `src/icons.ts`                     |
+| Комнаты, реконнект                    | `server.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts` |
+| Запуск из Telegram                    | `src/telegram.ts`, `tests/telegram.test.ts`                                      |
+| WebMCP и браузерный API               | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README                        |
 
 ## Инварианты
 

@@ -1,7 +1,13 @@
 import type { Battle, Action } from './game/main';
 
 type Snapshot = { side: number; battle: Battle; code: string; connected: boolean; watch: string; telegram?: string };
-export type Session = { battle: Battle; side: number | null; connected: boolean; pending: boolean; spectator?: boolean };
+export type Session = {
+    battle: Battle;
+    side: number | null;
+    connected: boolean;
+    pending: boolean;
+    spectator?: boolean;
+};
 
 export function turnStatus({ battle, side, connected, pending, spectator }: Session) {
     if (pending) return 'pending';
@@ -14,8 +20,10 @@ export function turnStatus({ battle, side, connected, pending, spectator }: Sess
 }
 
 const error: Record<number, string> = {
-    4000: 'Ошибка подключения', 4001: 'Бой открыт в другой вкладке',
-    4003: 'В комнате уже два игрока', 4004: 'Комната не найдена'
+    4000: 'Ошибка подключения',
+    4001: 'Бой открыт в другой вкладке',
+    4003: 'В комнате уже два игрока',
+    4004: 'Комната не найдена'
 };
 
 export function connect(code: string, update: (data: Snapshot | null, error?: string) => void) {
@@ -47,7 +55,9 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
     }
     open();
     return {
-        get pending() { return !!pending; },
+        get pending() {
+            return !!pending;
+        },
         async send(action: Action, logLength: number) {
             if (pending || ws.readyState !== WebSocket.OPEN) return false;
             ws.send(JSON.stringify(action));
@@ -56,7 +66,9 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
                 pending = data => {
                     // Presence updates can arrive before the server applies our action.
                     const entry = data?.battle.log[logLength];
-                    const applied = entry && entry.kind === action.kind &&
+                    const applied =
+                        entry &&
+                        entry.kind === action.kind &&
                         (entry.kind === 'ready' || (action.kind !== 'ready' && entry.id === action.id));
                     if (data?.connected && !applied) return;
                     clearTimeout(timeout);
@@ -65,6 +77,11 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
                 };
             });
         },
-        close() { stopped = true; pending?.(null); clearTimeout(retry); ws.close(); }
+        close() {
+            stopped = true;
+            pending?.(null);
+            clearTimeout(retry);
+            ws.close();
+        }
     };
 }

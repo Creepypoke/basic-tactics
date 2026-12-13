@@ -4,7 +4,11 @@ import { parseAction } from './webmcp';
 export function watch(token: string, battle: Battle, refresh: (before?: Battle) => void) {
     const pause = document.querySelector<HTMLButtonElement>('#pause')!;
     const caption = document.querySelector<HTMLElement>('#live')!;
-    let commands: unknown[] = [], index = 0, initial = 0, paused = false, running = false;
+    let commands: unknown[] = [],
+        index = 0,
+        initial = 0,
+        paused = false,
+        running = false;
     const replay = location.hash === '#replay';
     async function advance() {
         if (running) return;
