@@ -6,7 +6,10 @@ import { deployedBattle } from './setup';
 
 function setup(battle = deployedBattle()) {
     const session: Session = { battle, side: null, connected: false, pending: false };
-    const api = createAPI(() => session, async action => play(session.battle, action));
+    const api = createAPI(
+        () => session,
+        async action => play(session.battle, action)
+    );
     return { session, api };
 }
 
@@ -73,10 +76,16 @@ test('invalid inputs never consume a turn', async () => {
     const { api } = setup();
     const initial = api.state();
     for (const input of [
-        null, { id: '0', kind: 'end' }, { id: 0, kind: 'end', cell: '1:1' },
-        { id: 0, kind: 'move', cell: '10:4' }, { id: 0, kind: 'move', cell: '3:4' },
-        { id: 0, kind: 'attack' }, { id: 0, kind: 'end', side: 1 }, { id: 4, kind: 'end' }
-    ]) expect((await api.play(input)).ok).toBe(false);
+        null,
+        { id: '0', kind: 'end' },
+        { id: 0, kind: 'end', cell: '1:1' },
+        { id: 0, kind: 'move', cell: '10:4' },
+        { id: 0, kind: 'move', cell: '3:4' },
+        { id: 0, kind: 'attack' },
+        { id: 0, kind: 'end', side: 1 },
+        { id: 4, kind: 'end' }
+    ])
+        expect((await api.play(input)).ok).toBe(false);
     expect(api.state()).toEqual(initial);
 });
 

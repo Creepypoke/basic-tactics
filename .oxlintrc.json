@@ -1,0 +1,29 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "categories": { "correctness": "error", "suspicious": "warn" },
+    "plugins": ["typescript", "unicorn", "import", "oxc"],
+    "options": { "typeAware": true },
+    "rules": {
+        "typescript/no-floating-promises": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/await-thenable": "error",
+        "import/no-unassigned-import": ["warn", { "allow": ["**/*.css", "@fontsource-variable/golos-text"] }]
+    },
+    "ignorePatterns": ["dist/"],
+    "overrides": [
+        {
+            "files": ["src/game/**"],
+            "rules": {
+                "eslint/no-restricted-globals": [
+                    "error",
+                    "window",
+                    "document",
+                    "localStorage",
+                    "navigator",
+                    "location"
+                ],
+                "eslint/no-restricted-imports": ["error", { "paths": ["bun", ".."], "patterns": ["../**", "bun:*"] }]
+            }
+        }
+    ]
+}

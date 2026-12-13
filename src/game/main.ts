@@ -42,22 +42,35 @@ export function newBattle(): Battle {
         if (!squad.units.length || squad.units.length > 4) throw new Error('Expected 1–4 units');
         if (board.zones[side].length < squad.units.length) throw new Error('Not enough deployment cells');
         squad.units.forEach(unit => {
-            if (!Object.hasOwn(skills, unit.skill) ||
-                ![unit.hp, unit.damage, unit.range, unit.move].every(n => Number.isInteger(n) && n > 0)) {
+            if (
+                !Object.hasOwn(skills, unit.skill) ||
+                ![unit.hp, unit.damage, unit.range, unit.move].every(n => Number.isInteger(n) && n > 0)
+            ) {
                 throw new Error(`Invalid unit: ${unit.name}`);
             }
-            units.push({ ...unit, id: units.length, side, cell: -1, maxHp: unit.hp,
-                spent: false, marked: false, readyAt: 1 });
+            units.push({
+                ...unit,
+                id: units.length,
+                side,
+                cell: -1,
+                maxHp: unit.hp,
+                spent: false,
+                marked: false,
+                readyAt: 1
+            });
         });
     });
     return { units, log: [], ready: [false, false], round: 0, turn: 0, moved: null, score: [0, 0], winner: null };
 }
 
 export const occupant = (state: Battle, cell: number) => state.units.find(u => u.hp && u.cell >= 0 && u.cell === cell);
-export const canReady = (state: Battle) => state.round === 0 && !state.ready[state.turn] &&
-    state.units.every(u => u.side !== state.turn || u.cell >= 0);
+export const canReady = (state: Battle) =>
+    state.round === 0 && !state.ready[state.turn] && state.units.every(u => u.side !== state.turn || u.cell >= 0);
 export const selectable = (state: Battle, u: Unit) =>
-    state.winner === null && u.side === state.turn && u.hp > 0 && !u.spent &&
+    state.winner === null &&
+    u.side === state.turn &&
+    u.hp > 0 &&
+    !u.spent &&
     (state.round === 0 ? u.cell < 0 : u.cell >= 0) &&
     (state.moved === null || state.moved === u.id);
 
@@ -66,9 +79,10 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
     const cells = new Set<number>();
     if (!selectable(state, u)) return cells;
     if (state.round === 0) {
-        if (mode === 'deploy') for (const cell of board.zones[u.side]) {
-            if (!occupant(state, cell)) cells.add(cell);
-        }
+        if (mode === 'deploy')
+            for (const cell of board.zones[u.side]) {
+                if (!occupant(state, cell)) cells.add(cell);
+            }
         return cells;
     }
     if (mode === 'move') {
@@ -76,12 +90,13 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
         let edge = [u.cell];
         for (let step = 0; step < u.move; step++) {
             const next: number[] = [];
-            for (const cell of edge) for (const n of adjacent(cell)) {
-                if (!cells.has(n) && passable(n) && !occupant(state, n)) {
-                    cells.add(n);
-                    next.push(n);
+            for (const cell of edge)
+                for (const n of adjacent(cell)) {
+                    if (!cells.has(n) && passable(n) && !occupant(state, n)) {
+                        cells.add(n);
+                        next.push(n);
+                    }
                 }
-            }
             edge = next;
         }
     } else if (mode === 'attack') {
@@ -154,7 +169,8 @@ export function play(state: Battle, action: Action): boolean {
         const effects: Effect[] = [];
         for (const prev of before) {
             const u = state.units[prev.id];
-            const delta = u.hp - prev.hp, mark = Number(u.marked) - Number(prev.marked);
+            const delta = u.hp - prev.hp,
+                mark = Number(u.marked) - Number(prev.marked);
             if (delta || mark || u.cell !== prev.cell) {
                 effects.push({ id: u.id, from: prev.cell, to: u.cell, delta, hp: u.hp, mark });
             }

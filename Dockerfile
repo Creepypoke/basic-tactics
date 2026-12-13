@@ -1,8 +1,7 @@
 FROM oven/bun:1-alpine AS build
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-# версия pnpm закреплена в packageManager; bun в образе нужен для сборки
-RUN bun add -g pnpm@12.29.0 && pnpm install --frozen-lockfile
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
 COPY . .
 RUN bun run build
 

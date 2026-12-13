@@ -3,7 +3,19 @@ import '@fontsource/russo-one/cyrillic-400.css';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource-variable/golos-text';
 import './style.css';
-import { canReady, newBattle, occupant, play, rounds, selectable, squads, targets, type Action, type Mode, type Unit } from './game/main';
+import {
+    canReady,
+    newBattle,
+    occupant,
+    play,
+    rounds,
+    selectable,
+    squads,
+    targets,
+    type Action,
+    type Mode,
+    type Unit
+} from './game/main';
 import { board, coordinate, passable } from './game/map';
 import { skills } from './game/skills';
 import { animateAction, effects } from './effects';
@@ -14,10 +26,10 @@ import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from 
 import { registerWebMCP } from './webmcp';
 import { watch } from './live';
 
-const $ = <T extends HTMLElement = HTMLElement>(query: string) => document.querySelector<T>(query)!;
+const $ = (query: string) => document.querySelector<HTMLElement>(query)!;
 const field = $('#board');
-const dialog = $<HTMLDialogElement>('#info');
-const journal = $<HTMLDialogElement>('#journal');
+const dialog = document.querySelector<HTMLDialogElement>('#info')!;
+const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const wide = matchMedia('(min-width: 1180px)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
@@ -27,7 +39,11 @@ const launch = readTelegramLaunch(location.search, location.hash);
 const live = new URLSearchParams(location.search).get('live');
 const spectator = live !== null;
 let online: ReturnType<typeof connect> | undefined;
-let room = '', invite = '', audience = '', side = -1, connected = false;
+let room = '',
+    invite = '',
+    audience = '',
+    side = -1,
+    connected = false;
 let sound = localStorage.getItem('sound') !== 'off';
 let audio: AudioContext | undefined;
 let toastTimer: number;
@@ -36,10 +52,11 @@ const session = () => ({ battle, side: online ? side : null, connected, pending:
 const canPlay = () => turnStatus(session()) === 'ready';
 
 function beep(frequency: number, delay = 0) {
-    if (!sound || !window.AudioContext || navigator.userActivation?.hasBeenActive === false) return;
+    if (!sound || !window.AudioContext || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
     audio ??= new AudioContext();
     const start = audio.currentTime + delay / 1000;
-    const oscillator = audio.createOscillator(), gain = audio.createGain();
+    const oscillator = audio.createOscillator(),
+        gain = audio.createGain();
     oscillator.type = 'square';
     oscillator.frequency.value = frequency;
     gain.gain.setValueAtTime(0.045, start);
@@ -51,7 +68,7 @@ function beep(frequency: number, delay = 0) {
 function toast(text: string) {
     clearTimeout(toastTimer);
     $('#toast').textContent = text;
-    toastTimer = window.setTimeout(() => $('#toast').textContent = '', 2400);
+    toastTimer = window.setTimeout(() => ($('#toast').textContent = ''), 2400);
 }
 
 function header() {
@@ -89,47 +106,64 @@ function openJournal() {
     $('header [data-btn="journal"]').setAttribute('aria-expanded', 'true');
     drawJournal(true);
 }
-journal.onclose = () => $('header [data-btn="journal"]').setAttribute('aria-expanded', String(journal.open));
-wide.onchange = () => {
+journal.addEventListener('close', () =>
+    $('header [data-btn="journal"]').setAttribute('aria-expanded', String(journal.open))
+);
+wide.addEventListener('change', () => {
     if (!journal.open) return;
     journal.close();
     openJournal();
-};
+});
 
 field.style.setProperty('--cols', String(board.width));
 field.style.aspectRatio = `${board.width}/${board.height}`;
 const cells = board.tiles.map((tile, cell) => {
     const el = document.createElement('button');
     el.className = tile === 'rock' ? 'grass rock' : tile;
-    el.style.setProperty('--variant', `${((cell * 7 + Math.floor(cell / board.width) * 3) % 8) * 100 / 7}%`);
-    el.onclick = () => tap(cell);
+    el.style.setProperty('--variant', `${(((cell * 7 + Math.floor(cell / board.width) * 3) % 8) * 100) / 7}%`);
+    el.addEventListener('click', () => {
+        void tap(cell);
+    });
     field.append(el);
     return el;
 });
 field.append(effects);
 
 function hp(u: Unit) {
-    return `<span class="hp">${Array.from({ length: u.maxHp }, (_, i) =>
-        `<i class="${i < u.hp ? 'full' : ''}"></i>`).join('')}</span>`;
+    return `<span class="hp">${Array.from(
+        { length: u.maxHp },
+        (_, i) => `<i class="${i < u.hp ? 'full' : ''}"></i>`
+    ).join('')}</span>`;
 }
 const sprite = (u: Unit) => `<img alt="" src="/${u.sprite}.png">`;
 
 function drawField() {
     const legal = targets(battle, active, mode);
-    const action = { deploy: `высадить: ${active.name}`, move: 'переместиться', attack: 'атаковать', skill: `применить навык «${skills[active.skill].name}»` }[mode];
+    const action = {
+        deploy: `высадить: ${active.name}`,
+        move: 'переместиться',
+        attack: 'атаковать',
+        skill: `применить навык «${skills[active.skill].name}»`
+    }[mode];
     cells.forEach((el, cell) => {
         const u = occupant(battle, cell);
         const target = legal.has(cell) && canPlay();
         const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[board.tiles[cell]];
         el.dataset.hint = target ? mode : '';
-        const zone = battle.round === 0 ? board.zones.findIndex(cells => cells.includes(cell)) : -1;
+        const zone = battle.round === 0 ? board.zones.findIndex(zoneCells => zoneCells.includes(cell)) : -1;
         el.dataset.zone = zone < 0 ? '' : String(zone);
         el.classList.toggle('selected', active === u && battle.round > 0 && battle.winner === null);
-        el.setAttribute('aria-label', `${terrain} ${coordinate(cell)}` +
-            (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
-            (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') + (target ? `, ${action}` : ''));
-        const html = u ? `<span class="bot team${u.side} ${u.spent ? 'spent' : ''}">
-            ${hp(u)}${sprite(u)}${u.marked ? '<b>!</b>' : ''}</span>` : '';
+        el.setAttribute(
+            'aria-label',
+            `${terrain} ${coordinate(cell)}` +
+                (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
+                (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') +
+                (target ? `, ${action}` : '')
+        );
+        const html = u
+            ? `<span class="bot team${u.side} ${u.spent ? 'spent' : ''}">
+            ${hp(u)}${sprite(u)}${u.marked ? '<b>!</b>' : ''}</span>`
+            : '';
         if (el.innerHTML !== html) el.innerHTML = html;
     });
 }
@@ -154,7 +188,8 @@ function drawScore() {
 }
 
 function drawPanel() {
-    const u = active, team = battle.units.filter(t => t.side === battle.turn);
+    const u = active,
+        team = battle.units.filter(t => t.side === battle.turn);
     const skill = skills[u.skill];
     const owner = occupant(battle, board.beacon);
     const moves = battle.moved === null;
@@ -165,22 +200,39 @@ function drawPanel() {
             ${!enabled || !canPlay() ? 'disabled' : ''}>
             ${icon(key)}<span>${label}<small>${info}</small></span>
         </button>`;
-    const status = over ? 'Бой завершён' : online && !connected ? (room ? 'Ожидание соперника' : 'Подключение…') :
-        online ? (canPlay() ? 'Ваш ход' : 'Ход соперника') : `Ход: ${squads[battle.turn].name}`;
+    const status = over
+        ? 'Бой завершён'
+        : online && !connected
+          ? room
+              ? 'Ожидание соперника'
+              : 'Подключение…'
+          : online
+            ? canPlay()
+                ? 'Ваш ход'
+                : 'Ход соперника'
+            : `Ход: ${squads[battle.turn].name}`;
     const roster = `
         <div class="turn"><i></i>${status}
             <small>${spectator ? 'Просмотр' : online ? `Вы: ${squads[side]?.name ?? '…'}` : 'Локальный PvP'}</small>
         </div>
-        <div class="roster">${team.map(t => `<button aria-label="${t.name}${!battle.round && t.cell >= 0 ? ', на поле' : ''}" aria-pressed="${t === u && (battle.round > 0 || t.cell < 0)}"
+        <div class="roster">${team
+            .map(
+                t => `<button aria-label="${t.name}${!battle.round && t.cell >= 0 ? ', на поле' : ''}" aria-pressed="${t === u && (battle.round > 0 || t.cell < 0)}"
             data-btn="unit" data-id="${t.id}" class="${!battle.round && t.cell >= 0 ? 'placed' : !t.hp ? 'dead' : t.spent ? 'spent' : ''}">
-            ${sprite(t)}${hp(t)}</button>`).join('')}</div>
+            ${sprite(t)}${hp(t)}</button>`
+            )
+            .join('')}</div>
         <div class="profile"><div>${u.name}<small>${u.role}${u.marked ? ' · Метка' : ''}</small></div>
             <span>${icon('heart')}${u.hp}/${u.maxHp}</span></div>`;
     if (!battle.round || spectator) {
         const confirm = canReady(battle);
-        const prompt = spectator ? 'Нажмите на бойца, чтобы узнать его характеристики.' :
-            !canPlay() ? 'Ожидайте своей очереди.' : confirm ? 'Отряд на поле. Подтвердите готовность.' :
-            'Выберите бойца и коснитесь подсвеченной клетки.';
+        const prompt = spectator
+            ? 'Нажмите на бойца, чтобы узнать его характеристики.'
+            : !canPlay()
+              ? 'Ожидайте своей очереди.'
+              : confirm
+                ? 'Отряд на поле. Подтвердите готовность.'
+                : 'Выберите бойца и коснитесь подсвеченной клетки.';
         $('aside').innerHTML = `<section class="panel control team${battle.turn}">
             ${roster}
             <button class="portrait" data-btn="unit" data-id="${u.id}" aria-label="Характеристики: ${u.name}">${sprite(u)}</button>
@@ -220,12 +272,15 @@ function render() {
 
 function inspect(u: Unit) {
     const skill = skills[u.skill];
-    modal(u.name, `<p>${squads[u.side].name} · ${u.role} · ${u.hp}/${u.maxHp} ОЗ</p>
+    modal(
+        u.name,
+        `<p>${squads[u.side].name} · ${u.role} · ${u.hp}/${u.maxHp} ОЗ</p>
         <p>Движение: ${u.move} кл. · Урон: ${u.damage} · Дальность: ${u.range}</p>
         <p><b>${skill.name}</b> · до ${skill.range} кл.<br>${skill.text}.</p>
         ${u.marked ? '<p>Метка: следующий удар нанесёт на 2 урона больше.</p>' : ''}
         ${u.readyAt > Math.max(1, battle.round) ? `<p>Навык доступен с раунда ${u.readyAt}.</p>` : ''}
-        ${!u.hp ? '<p>Боец уничтожен.</p>' : u.spent ? '<p>Уже ходил в этом раунде.</p>' : ''}`);
+        ${!u.hp ? '<p>Боец уничтожен.</p>' : u.spent ? '<p>Уже ходил в этом раунде.</p>' : ''}`
+    );
     dialog.dataset.unit = String(u.id);
 }
 
@@ -245,10 +300,23 @@ function tap(cell: number) {
     if (spectator) return u && inspect(u);
     if (canPlay() && targets(battle, active, mode).has(cell)) return act({ kind: mode, id: active.id, cell });
     if (u) return select(u);
-    if (!battle.round) return toast(!canPlay() ? 'Дождитесь своего хода' : canReady(battle) ? 'Нажмите «Готов»' : 'Выберите свободную клетку своей зоны');
+    if (!battle.round)
+        return toast(
+            !canPlay()
+                ? 'Дождитесь своего хода'
+                : canReady(battle)
+                  ? 'Нажмите «Готов»'
+                  : 'Выберите свободную клетку своей зоны'
+        );
     if (cell === board.beacon) return toast('Займите маяк до конца раунда: +2 очка');
     if (!passable(cell)) return toast('Непроходимая клетка');
-    toast(!canPlay() ? 'Дождитесь своего хода' : mode === 'move' ? 'Выберите подсвеченную клетку' : 'Выберите подсвеченную цель');
+    toast(
+        !canPlay()
+            ? 'Дождитесь своего хода'
+            : mode === 'move'
+              ? 'Выберите подсвеченную клетку'
+              : 'Выберите подсвеченную цель'
+    );
 }
 
 async function act(action: Action) {
@@ -270,13 +338,16 @@ function refresh(before?: typeof battle) {
     const entry = before && battle.log[before.log.length];
     if (!before) effects.replaceChildren();
     else if (entry) animateAction(cells, before, entry, beep);
-    if (before && before.round !== battle.round) toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
+    if (before && before.round !== battle.round)
+        toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
     clearTimeout(resultTimer);
     if (battle.winner !== null) {
         if (entry?.kind === 'attack' || entry?.kind === 'skill') resultTimer = window.setTimeout(result, 850);
         else result();
     } else if (canPlay() && battle.moved !== null && !targets(battle, active, 'attack').size) {
-        toast(targets(battle, active, 'skill').size ? 'Нет цели для атаки. Доступен навык' : 'Нет целей. Завершите ход');
+        toast(
+            targets(battle, active, 'skill').size ? 'Нет цели для атаки. Доступен навык' : 'Нет целей. Завершите ход'
+        );
     }
 }
 
@@ -289,29 +360,44 @@ function modal(title: string, content: string) {
 function result() {
     const winner = battle.winner;
     if (winner === null) return;
-    modal(winner === 'draw' ? 'Ничья' : `Победа: ${squads[winner].name}`,
+    modal(
+        winner === 'draw' ? 'Ничья' : `Победа: ${squads[winner].name}`,
         `<p>${battle.units.every(u => !u.hp || u.side === winner) ? 'Отряд противника уничтожен' : 'Завершены все раунды'}</p>
          <p>${squads[0].name} ${battle.score.join(' : ')} ${squads[1].name}</p>
          <button data-btn="view-log">${icon('journal')}Журнал боя</button>
          ${spectator ? '' : '<button class="gold" data-btn="restart">Новый локальный бой</button>'}
-         ${online ? '<button data-btn="create">Создать новую комнату</button>' : ''}`);
+         ${online ? '<button data-btn="create">Создать новую комнату</button>' : ''}`
+    );
 }
 function network() {
     if (online) {
-        modal('Сетевая игра', `${room ? `<p>Комната <b>${room}</b> · Вы: ${squads[side].name}</p>
+        modal(
+            'Сетевая игра',
+            `${
+                room
+                    ? `<p>Комната <b>${room}</b> · Вы: ${squads[side].name}</p>
           <p>${connected ? 'Соперник подключён' : 'Отправьте ссылку или код второму игроку.'}</p>
           ${launch.isTelegram ? '<button data-btn="share" class="gold">Поделиться в Telegram</button>' : ''}
           <button data-btn="copy"${launch.isTelegram ? '' : ' class="gold"'}>Скопировать ссылку</button>
-          <button data-btn="audience">Ссылка для зрителей</button>` : '<p>Подключение…</p>'}
-          <button data-btn="restart">Выйти в локальный бой</button>`);
+          <button data-btn="audience">Ссылка для зрителей</button>`
+                    : '<p>Подключение…</p>'
+            }
+          <button data-btn="restart">Выйти в локальный бой</button>`
+        );
     } else {
         const last = localStorage.getItem('lastRoom');
-        modal('Сетевая игра', `<p>Создайте комнату и отправьте ссылку другу или введите код приглашения.</p>
+        modal(
+            'Сетевая игра',
+            `<p>Создайте комнату и отправьте ссылку другу или введите код приглашения.</p>
             ${last && /^[A-F0-9]{8}$/.test(last) ? `<button data-btn="rejoin">Вернуться в ${last}</button>` : ''}
             <button data-btn="create" class="gold">Создать комнату</button>
             <form><input required pattern="[a-fA-F0-9]{8}" maxlength="8" placeholder="Код комнаты" aria-label="Код комнаты">
-            <button>Войти</button></form>`);
-        $('form').onsubmit = e => { e.preventDefault(); join($<HTMLInputElement>('input').value.toUpperCase()); };
+            <button>Войти</button></form>`
+        );
+        $('form').addEventListener('submit', e => {
+            e.preventDefault();
+            join(document.querySelector<HTMLInputElement>('input')!.value.toUpperCase());
+        });
     }
 }
 function join(code: string) {
@@ -338,7 +424,8 @@ function join(code: string) {
         invite = data.telegram ? `https://t.me/${data.telegram}?startapp=${room}` : `${location.origin}/?room=${room}`;
         audience = `${location.origin}/?live=${data.watch}`;
         history.replaceState(null, '', withRoom(new URL(location.href), room, launch.isTelegram));
-        if (connected && dialog.querySelector('[data-btn="copy"],[data-btn="restart"]') && battle.winner === null) dialog.close();
+        if (connected && dialog.querySelector('[data-btn="copy"],[data-btn="restart"]') && battle.winner === null)
+            dialog.close();
         if (!connected && (first || dialog.querySelector('[data-btn="copy"]'))) network();
         header();
         refresh(before);
@@ -357,26 +444,43 @@ function reset() {
     refresh();
 }
 
-document.addEventListener('click', async event => {
-    const button = (event.target as Element).closest<HTMLElement>('[data-btn]');
+document.addEventListener('click', event => {
+    void handleClick(event);
+});
+
+async function handleClick(event: MouseEvent) {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLElement>('[data-btn]');
     if (!button) return;
     const key = button.dataset.btn;
     if (key !== 'sound') beep(480);
     switch (key) {
-        case 'unit': return select(battle.units[Number(button.dataset.id)]);
-        case 'ready': return act({ kind: 'ready' });
-        case 'move': case 'attack': case 'skill': {
+        case 'unit':
+            return select(battle.units[Number(button.dataset.id)]);
+        case 'ready':
+            return act({ kind: 'ready' });
+        case 'move':
+        case 'attack':
+        case 'skill': {
             mode = key;
             render();
             const legal = targets(battle, active, key);
             const skill = skills[active.skill];
             if (key === 'skill') toast(`${skill.text} · до ${skill.range} кл.${legal.size ? '' : ' · Нет целей'}`);
-            else if (!legal.size) toast(key === 'move' ? 'Нет доступных клеток' : `Нет целей по прямой · до ${active.range} кл.`);
-            else toast(key === 'move' ? `Выберите клетку · до ${active.move} кл.` : `Урон ${active.damage} · выберите врага`);
+            else if (!legal.size)
+                toast(key === 'move' ? 'Нет доступных клеток' : `Нет целей по прямой · до ${active.range} кл.`);
+            else
+                toast(
+                    key === 'move'
+                        ? `Выберите клетку · до ${active.move} кл.`
+                        : `Урон ${active.damage} · выберите врага`
+                );
             break;
         }
-        case 'end': return act({ kind: 'end', id: active.id });
-        case 'journal': return journal.open ? journal.close() : openJournal();
+        case 'end':
+            return act({ kind: 'end', id: active.id });
+        case 'journal':
+            return journal.open ? journal.close() : openJournal();
         case 'view-log':
             dialog.close();
             return openJournal();
@@ -385,25 +489,42 @@ document.addEventListener('click', async event => {
             localStorage.setItem('sound', sound ? 'on' : 'off');
             beep(560);
             return header();
-        case 'help': return modal('Правила боя', `
+        case 'help':
+            return modal(
+                'Правила боя',
+                `
             <p>Сначала высадите бойцов по очереди, по одному в своей зоне. Выберите портрет и подсвеченную клетку. После последнего бойца нажмите <b>Готов</b>. Бой начнётся, когда подтвердят оба игрока.</p>
             <p>Вдвоём на одном экране или по сети. За <b>5 раундов</b> наберите больше очков или уничтожьте весь отряд соперника. При равном счёте — ничья.</p>
             <p><b>+2</b> за каждого уничтоженного врага. <b>+2</b> за бойца на золотом маяке в конце раунда.</p>
             <p>Ходите по очереди каждым бойцом один раз за раунд. Выберите портрет, затем подсвеченную клетку. Перемещение необязательно. После него нельзя сменить бойца.</p>
             <p>Атака бьёт по прямой до первой скалы или бойца. Навыки действуют сквозь препятствия. Расстояние считается без диагоналей. Притяжение работает только по прямой. После применения навык недоступен один раунд.</p>
-            <p>Атака или навык завершают ход. «Завершить ход» пропускает действие бойца. Коснитесь выбранного бойца или противника, чтобы узнать подробности.</p>`);
-        case 'reset': return modal('Начать заново?', `<p>Текущий бой будет сброшен.</p><button class="gold" data-btn="restart">Начать новый бой</button>`);
-        case 'restart': return reset();
-        case 'result': return result();
-        case 'network': return network();
-        case 'rejoin': return join(localStorage.getItem('lastRoom')!);
-        case 'create': return join('');
-        case 'share': case 'copy': case 'audience': {
+            <p>Атака или навык завершают ход. «Завершить ход» пропускает действие бойца. Коснитесь выбранного бойца или противника, чтобы узнать подробности.</p>`
+            );
+        case 'reset':
+            return modal(
+                'Начать заново?',
+                `<p>Текущий бой будет сброшен.</p><button class="gold" data-btn="restart">Начать новый бой</button>`
+            );
+        case 'restart':
+            return reset();
+        case 'result':
+            return result();
+        case 'network':
+            return network();
+        case 'rejoin':
+            return join(localStorage.getItem('lastRoom')!);
+        case 'create':
+            return join('');
+        case 'share':
+        case 'copy':
+        case 'audience': {
             const link = key === 'audience' ? audience : invite;
             if (key === 'share' && shareTelegramInvite(link)) return;
-            const copy = key === 'share' ? dialog.querySelector<HTMLElement>('[data-btn="copy"]') ?? button : button;
-            try { await navigator.clipboard.writeText(link); copy.textContent = 'Ссылка скопирована'; }
-            catch {
+            const copy = key === 'share' ? (dialog.querySelector<HTMLElement>('[data-btn="copy"]') ?? button) : button;
+            try {
+                await navigator.clipboard.writeText(link);
+                copy.textContent = 'Ссылка скопирована';
+            } catch {
                 const input = document.createElement('input');
                 input.value = link;
                 input.readOnly = true;
@@ -413,9 +534,10 @@ document.addEventListener('click', async event => {
             }
             break;
         }
-        case 'close': return dialog.close();
+        case 'close':
+            return dialog.close();
     }
-});
+}
 
 header();
 render();

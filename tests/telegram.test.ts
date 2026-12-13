@@ -38,10 +38,12 @@ test('leaving a room suppresses the Telegram invite on reload without dropping l
 test('sharing passes a Telegram share URL containing the exact room link to the SDK', () => {
     const invite = `https://t.me/basictactics_bot?startapp=${code}`;
     const opened: string[] = [];
-    expect(shareTelegramInvite(invite, {
-        isVersionAtLeast: () => true,
-        openTelegramLink: link => opened.push(link),
-    })).toBe(true);
+    expect(
+        shareTelegramInvite(invite, {
+            isVersionAtLeast: () => true,
+            openTelegramLink: link => opened.push(link)
+        })
+    ).toBe(true);
     expect(opened).toHaveLength(1);
     const share = new URL(opened[0]);
     expect(share.origin + share.pathname).toBe('https://t.me/share/url');
@@ -60,10 +62,14 @@ test('sharing allows a copy fallback when Telegram does not expose a link opener
 });
 
 test('sharing allows a copy fallback when the Telegram link opener throws', () => {
-    const openTelegramLink = mock(() => { throw new Error('SDK unavailable'); });
-    expect(shareTelegramInvite('https://example.org/?room=A1B2C3D4', {
-        isVersionAtLeast: () => true,
-        openTelegramLink,
-    })).toBe(false);
+    const openTelegramLink = mock(() => {
+        throw new Error('SDK unavailable');
+    });
+    expect(
+        shareTelegramInvite('https://example.org/?room=A1B2C3D4', {
+            isVersionAtLeast: () => true,
+            openTelegramLink
+        })
+    ).toBe(false);
     expect(openTelegramLink).toHaveBeenCalledTimes(1);
 });

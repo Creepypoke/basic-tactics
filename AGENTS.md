@@ -4,23 +4,23 @@
 
 ## Рабочее окружение
 
-- Менеджер пакетов — **pnpm**, актуальный lock-файл — `pnpm-lock.yaml`. Рантайм, сборщик и тестовый раннер — **Bun**. Команды запускай из корня.
-- `pnpm install` — установить зависимости. `pnpm dev` — клиент и сервер вместе на `http://localhost:8080`. Если порт занят, используй `PORT=8081 pnpm dev`.
-- `pnpm build` собирает клиент в `dist/`. `pnpm start` требует готовую сборку. Не редактируй `dist/` как исходники и не добавляй сборку в Git.
+- **Bun** (проверено с 1.4.4) устанавливает зависимости по `bun.lock`, запускает сервер, сборку и тесты. Команды запускай из корня.
+- `bun install` — установить зависимости. `bun run dev` — клиент и сервер вместе на `http://localhost:8080`. Если порт занят, используй `PORT=8081 bun run dev`.
+- `bun run build` собирает клиент в `dist/`. `bun run start` требует готовую сборку. Не редактируй `dist/` как исходники и не добавляй сборку в Git.
 - Команды определены в [package.json](package.json). Рендеринг — DOM и CSS, без Phaser.
 - До правок проверь `git status --short`. Сохраняй чужие изменения, включая незакоммиченные файлы. Не перезапускай сервер активной сетевой партии ради теста: комнаты хранятся в памяти. Используй другой порт.
 
 ## Куда вносить изменения
 
-| Задача | Исходники и связанные проверки |
-|---|---|
-| Ходы, допустимые клетки, счёт, победа | `src/game/main.ts`, `tests/battle.test.ts` |
-| Параметры бойцов и эффекты | `src/game/squads.json`, `src/game/skills.ts`, спрайты `public/*.png` |
-| Карта и координаты | `src/game/arena.tmj`, `src/game/map.ts`, `public/terrain.png` |
-| Управление, HUD, звук и адаптивность | `index.html`, `src/main.ts`, `src/style.css`, `src/icons.ts` |
-| Комнаты, реконнект | `server.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts` |
-| Запуск из Telegram | `src/telegram.ts`, `tests/telegram.test.ts` |
-| WebMCP и браузерный API | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README |
+| Задача                                | Исходники и связанные проверки                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------------- |
+| Ходы, допустимые клетки, счёт, победа | `src/game/main.ts`, `tests/battle.test.ts`                                       |
+| Параметры бойцов и эффекты            | `src/game/squads.json`, `src/game/skills.ts`, спрайты `public/*.png`             |
+| Карта и координаты                    | `src/game/arena.tmj`, `src/game/map.ts`, `public/terrain.png`                    |
+| Управление, HUD, звук и адаптивность  | `index.html`, `src/main.ts`, `src/style.css`, `src/icons.ts`                     |
+| Комнаты, реконнект                    | `server.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts` |
+| Запуск из Telegram                    | `src/telegram.ts`, `tests/telegram.test.ts`                                      |
+| WebMCP и браузерный API               | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README                        |
 
 ## Инварианты
 
@@ -34,7 +34,9 @@
 
 ## Проверки
 
-- `pnpm check` — строгая проверка TypeScript. `pnpm test` — тесты Bun. `pnpm build` — проверка сборки клиента и его ресурсов. Для отдельного набора: `bun test tests/battle.test.ts` или `bun test tests/webmcp.test.ts`.
+- Перед PR запусти `bun run fmt:check`, `bun run lint`, `bun test` и `bun run build`. Эти же команды выполняет CI.
+- `bun run fmt` исправляет форматирование. `bun run lint` проверяет правила Oxlint и типы; `bun run check` запускает отдельную локальную проверку TypeScript без сборки.
+- Для отдельного набора: `bun test tests/battle.test.ts` или `bun test tests/webmcp.test.ts`.
 - Для изменений правил добавь тест наблюдаемого результата. При правке карты или состава проверь, что стартовые точки соответствуют порядку бойцов, карта открывается в Tiled, а сценарии в тестах и README всё ещё воспроизводимы.
 - Для сетевых изменений открой два независимых профиля браузера, создай комнату и войди по ссылке. Выполни движение, перезагрузи вкладку и закончи активацию тем же бойцом. Сверь позиции, здоровье, счёт и очередь на обоих клиентах. Две вкладки одного профиля перехватывают одно место.
 

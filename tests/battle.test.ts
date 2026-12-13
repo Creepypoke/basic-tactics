@@ -29,7 +29,13 @@ test('deployment alternates, accepts only free paired cells and waits for both s
     expect(play(state, { kind: 'deploy', id: 2, cell: blue[1] })).toBe(false);
     expect(play(state, { kind: 'deploy', id: 1, cell: blue[0] })).toBe(false);
     expect(play(state, { kind: 'move', id: 2, cell: blue[1] })).toBe(false);
-    for (const [id, cell] of [[0, blue[1]], [6, red[1]], [1, blue[2]], [5, red[2]], [3, blue[3]]]) {
+    for (const [id, cell] of [
+        [0, blue[1]],
+        [6, red[1]],
+        [1, blue[2]],
+        [5, red[2]],
+        [3, blue[3]]
+    ]) {
         expect(play(state, { kind: 'deploy', id, cell })).toBe(true);
     }
     expect(canReady(state)).toBe(true);

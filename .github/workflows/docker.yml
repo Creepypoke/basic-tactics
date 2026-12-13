@@ -1,39 +1,55 @@
 name: Docker
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+    push:
+        branches: [main]
+    pull_request:
+    workflow_dispatch:
 
 permissions:
-  contents: read
-  packages: write
+    contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
 
-      - name: Tests
-        # зависимости ставит pnpm по lock-файлу (версия из packageManager), bun запускает тесты
-        run: docker run --rm -v "$PWD:/work" -w /work oven/bun:1-alpine sh -c "bun add -g pnpm@12.29.0 && pnpm install --frozen-lockfile && bun test"
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.4.4
 
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+            - run: bun install --frozen-lockfile
+            - run: bun run fmt:check
+            - run: bun run lint
+            - run: bun test
+            - run: bun run build
 
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+    image:
+        needs: build
+        permissions:
+            contents: read
+            packages: write
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
 
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          platforms: linux/amd64,linux/arm64
-          # GHCR требует имя репозитория в нижнем регистре, поэтому не ${{ github.repository }}
-          tags: |
-            ghcr.io/creepypoke/basic-tactics:latest
-            ghcr.io/creepypoke/basic-tactics:${{ github.sha }}
+            - uses: docker/setup-qemu-action@v3
+            - uses: docker/setup-buildx-action@v3
+
+            - uses: docker/login-action@v3
+              if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - uses: docker/build-push-action@v6
+              with:
+                  context: .
+                  push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+                  platforms: linux/amd64,linux/arm64
+                  # GHCR требует имя репозитория в нижнем регистре, поэтому не ${{ github.repository }}
+                  tags: |
+                      ghcr.io/creepypoke/basic-tactics:latest
+                      ghcr.io/creepypoke/basic-tactics:${{ github.sha }}
