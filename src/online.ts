@@ -30,20 +30,20 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
     }
     function open() {
         ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-        ws.onopen = () => ws.send(JSON.stringify({ code, key }));
-        ws.onmessage = event => {
+        ws.addEventListener('open', () => ws.send(JSON.stringify({ code, key })));
+        ws.addEventListener('message', event => {
             if (stopped) return;
             const data: Snapshot = JSON.parse(event.data);
             code = data.code;
             pending?.(data);
             update(data);
-        };
-        ws.onclose = event => {
+        });
+        ws.addEventListener('close', event => {
             pending?.(null);
             if (stopped) return;
             update(null, error[event.code]);
             if (!error[event.code]) retry = window.setTimeout(open, 1500);
-        };
+        });
     }
     open();
     return {

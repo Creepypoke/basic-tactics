@@ -10,6 +10,7 @@ export function watch(token: string, battle: Battle, refresh: (before?: Battle) 
         if (running) return;
         running = true;
         try {
+            // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- The click listener can change paused while advance awaits the timer.
             while (!paused && index < commands.length) {
                 // Join at the live position; only a replay shows earlier moves one by one.
                 const before = index < initial ? undefined : structuredClone(battle);
@@ -24,10 +25,11 @@ export function watch(token: string, battle: Battle, refresh: (before?: Battle) 
                 if (battle.winner !== null) {
                     caption.textContent = 'Бой завершён';
                     pause.textContent = 'Повтор';
-                    pause.onclick = () => {
+                    pause.removeEventListener('click', togglePause);
+                    pause.addEventListener('click', () => {
                         location.hash = 'replay';
                         location.reload();
-                    };
+                    });
                     return;
                 }
                 await new Promise(resolve => setTimeout(resolve, battle.moved !== null ? 900 : 1300));
@@ -36,33 +38,34 @@ export function watch(token: string, battle: Battle, refresh: (before?: Battle) 
             running = false;
         }
     }
-    pause.onclick = () => {
+    function togglePause() {
         paused = !paused;
         pause.textContent = paused ? 'Продолжить' : 'Пауза';
         if (!paused) void advance();
-    };
+    }
+    pause.addEventListener('click', togglePause);
     function connect() {
         const url = new URL('/stream', location.href);
         url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         if (token) url.searchParams.set('live', token);
         const ws = new WebSocket(url);
         let first = true;
-        ws.onmessage = event => {
+        ws.addEventListener('message', event => {
             if (battle.winner !== null) return;
             caption.textContent = replay ? 'Повтор' : '● Эфир';
             commands = JSON.parse(event.data);
             if (first && !replay && !paused) initial = commands.length;
             first = false;
             void advance();
-        };
-        ws.onclose = event => {
+        });
+        ws.addEventListener('close', event => {
             if (battle.winner !== null) return;
             if (event.code === 4004) caption.textContent = 'Эфир не найден';
             else {
                 caption.textContent = 'Связь…';
                 setTimeout(connect, 1500);
             }
-        };
+        });
     }
     connect();
 }

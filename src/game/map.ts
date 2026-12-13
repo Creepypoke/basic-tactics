@@ -1,6 +1,6 @@
 import arena from './arena.tmj' with { type: 'json' };
 
-type TiledMap = {
+export type TiledMap = {
     orientation: string;
     infinite: boolean;
     width: number;
@@ -59,7 +59,7 @@ export function loadMap(map: TiledMap) {
     return { width, height, tiles, spawns, zones, beacon: tiles.indexOf('beacon') };
 }
 
-export const board = loadMap(arena as TiledMap);
+export const board = loadMap(arena);
 export const coordinate = (cell: number) => `${cell % board.width + 1}:${Math.floor(cell / board.width) + 1}`;
 export function distance(a: number, b: number) {
     const w = board.width;

@@ -14,10 +14,10 @@ import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from 
 import { registerWebMCP } from './webmcp';
 import { watch } from './live';
 
-const $ = <T extends HTMLElement = HTMLElement>(query: string) => document.querySelector<T>(query)!;
+const $ = (query: string) => document.querySelector<HTMLElement>(query)!;
 const field = $('#board');
-const dialog = $<HTMLDialogElement>('#info');
-const journal = $<HTMLDialogElement>('#journal');
+const dialog = document.querySelector<HTMLDialogElement>('#info')!;
+const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const wide = matchMedia('(min-width: 1180px)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
@@ -36,7 +36,7 @@ const session = () => ({ battle, side: online ? side : null, connected, pending:
 const canPlay = () => turnStatus(session()) === 'ready';
 
 function beep(frequency: number, delay = 0) {
-    if (!sound || !window.AudioContext || navigator.userActivation?.hasBeenActive === false) return;
+    if (!sound || !window.AudioContext || (navigator.userActivation && !navigator.userActivation.hasBeenActive)) return;
     audio ??= new AudioContext();
     const start = audio.currentTime + delay / 1000;
     const oscillator = audio.createOscillator(), gain = audio.createGain();
@@ -89,12 +89,12 @@ function openJournal() {
     $('header [data-btn="journal"]').setAttribute('aria-expanded', 'true');
     drawJournal(true);
 }
-journal.onclose = () => $('header [data-btn="journal"]').setAttribute('aria-expanded', String(journal.open));
-wide.onchange = () => {
+journal.addEventListener('close', () => $('header [data-btn="journal"]').setAttribute('aria-expanded', String(journal.open)));
+wide.addEventListener('change', () => {
     if (!journal.open) return;
     journal.close();
     openJournal();
-};
+});
 
 field.style.setProperty('--cols', String(board.width));
 field.style.aspectRatio = `${board.width}/${board.height}`;
@@ -102,7 +102,7 @@ const cells = board.tiles.map((tile, cell) => {
     const el = document.createElement('button');
     el.className = tile === 'rock' ? 'grass rock' : tile;
     el.style.setProperty('--variant', `${((cell * 7 + Math.floor(cell / board.width) * 3) % 8) * 100 / 7}%`);
-    el.onclick = () => tap(cell);
+    el.addEventListener('click', () => { void tap(cell); });
     field.append(el);
     return el;
 });
@@ -122,7 +122,7 @@ function drawField() {
         const target = legal.has(cell) && canPlay();
         const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[board.tiles[cell]];
         el.dataset.hint = target ? mode : '';
-        const zone = battle.round === 0 ? board.zones.findIndex(cells => cells.includes(cell)) : -1;
+        const zone = battle.round === 0 ? board.zones.findIndex(zoneCells => zoneCells.includes(cell)) : -1;
         el.dataset.zone = zone < 0 ? '' : String(zone);
         el.classList.toggle('selected', active === u && battle.round > 0 && battle.winner === null);
         el.setAttribute('aria-label', `${terrain} ${coordinate(cell)}` +
@@ -311,7 +311,10 @@ function network() {
             <button data-btn="create" class="gold">Создать комнату</button>
             <form><input required pattern="[a-fA-F0-9]{8}" maxlength="8" placeholder="Код комнаты" aria-label="Код комнаты">
             <button>Войти</button></form>`);
-        $('form').onsubmit = e => { e.preventDefault(); join($<HTMLInputElement>('input').value.toUpperCase()); };
+        $('form').addEventListener('submit', e => {
+            e.preventDefault();
+            join(document.querySelector<HTMLInputElement>('input')!.value.toUpperCase());
+        });
     }
 }
 function join(code: string) {
@@ -357,8 +360,13 @@ function reset() {
     refresh();
 }
 
-document.addEventListener('click', async event => {
-    const button = (event.target as Element).closest<HTMLElement>('[data-btn]');
+document.addEventListener('click', event => {
+    void handleClick(event);
+});
+
+async function handleClick(event: MouseEvent) {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLElement>('[data-btn]');
     if (!button) return;
     const key = button.dataset.btn;
     if (key !== 'sound') beep(480);
@@ -415,7 +423,7 @@ document.addEventListener('click', async event => {
         }
         case 'close': return dialog.close();
     }
-});
+}
 
 header();
 render();

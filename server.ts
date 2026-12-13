@@ -36,13 +36,13 @@ const server = Bun.serve<Client>({
     port: Number(process.env.PORT ?? 8080),
     development: !production,
     routes: production ? {} : { '/': home },
-    async fetch(req, server) {
+    async fetch(req, listener) {
         const url = new URL(req.url), path = url.pathname;
         if (path === '/stream') {
             const watch = url.searchParams.get('live') ?? '';
-            if (server.upgrade(req, { data: { code: watch, side: -2 } })) return;
+            if (listener.upgrade(req, { data: { code: watch, side: -2 } })) return undefined;
         }
-        if (path === '/ws' && server.upgrade(req, { data: { code: '', side: -1 } })) return;
+        if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/healthz') return new Response('ok');
         const name = path === '/' ? '/index.html' : path;
         if (/^\/[\w.-]+\.(png|js|css|woff2?|html)$/.test(name)) {

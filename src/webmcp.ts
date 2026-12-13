@@ -42,7 +42,9 @@ function snapshot(session: Session) {
 
 export function parseAction(input: unknown): Action | null {
     if (!input || typeof input !== 'object' || Object.keys(input).some(k => !['id', 'kind', 'cell'].includes(k))) return null;
-    const { id, kind, cell } = input as Record<string, unknown>;
+    const id = 'id' in input ? input.id : undefined;
+    const kind = 'kind' in input ? input.kind : undefined;
+    const cell = 'cell' in input ? input.cell : undefined;
     if (kind === 'ready') return id === undefined && cell === undefined ? { kind } : null;
     if (typeof id !== 'number' || !Number.isInteger(id) || id < 0) return null;
     if (kind === 'end') return cell === undefined ? { id, kind } : null;
@@ -77,19 +79,26 @@ const actionSchema = {
         cell: { type: 'string', pattern: '^[1-9][0-9]*:[1-9][0-9]*$', description: 'Copy column:row from the matching action in legal. Omit for end and ready.' }
     },
     if: { properties: { kind: { const: 'ready' } } },
+    // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema keyword; its value is not a function.
     then: { maxProperties: 1 },
     else: {
         required: ['id'], if: { properties: { kind: { const: 'end' } } },
+        // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema keyword; its value is not a function.
         then: { not: { required: ['cell'] } }, else: { required: ['cell'] }
     }
 };
 
-type Host = { modelContext?: { registerTool(tool: object): void | Promise<void> } };
+type WebMCPContext = { registerTool(tool: object): void | Promise<void> };
+
+declare global {
+    interface Document { modelContext?: WebMCPContext; }
+    interface Navigator { modelContext?: WebMCPContext; }
+}
 
 export function registerWebMCP(read: () => Session, dispatch: Dispatch) {
     const api = createAPI(read, dispatch);
     Object.assign(window, { basicTactics: api });
-    const context = (document as Host).modelContext ?? (navigator as Host).modelContext;
+    const context = document.modelContext ?? navigator.modelContext;
     if (!context?.registerTool) return;
     const descriptions = {
         state: 'Read Basic Tactics match, rules, units, scores and legal targets grouped by unit id. Local controls both sides; online only mySide. Act only when status is ready.',
@@ -103,6 +112,6 @@ export function registerWebMCP(read: () => Session, dispatch: Dispatch) {
             annotations: { readOnlyHint: key !== 'play' },
             execute: async (input: unknown) => api[key](input)
         };
-        Promise.resolve().then(() => context.registerTool(tool)).catch(error => console.warn(tool.name, error));
+        void Promise.resolve().then(() => context.registerTool(tool)).catch(error => console.warn(tool.name, error));
     }
 }

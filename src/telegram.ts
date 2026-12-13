@@ -46,11 +46,11 @@ export function initTelegram() {
     document.documentElement.classList.add('telegram');
     const sdk = document.createElement('script');
     sdk.src = 'https://telegram.org/js/telegram-web-app.js';
-    sdk.onload = () => {
+    sdk.addEventListener('load', () => {
         const app = telegramApp();
         app?.ready();
         app?.expand();
         if (app?.isVersionAtLeast?.('7.7')) app.disableVerticalSwipes?.();
-    };
+    });
     document.head.append(sdk);
 }
