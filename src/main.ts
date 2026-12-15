@@ -3,6 +3,8 @@ import '@fontsource/russo-one/cyrillic-400.css';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource-variable/golos-text';
 import './style.css';
+import Phaser from 'phaser';
+import { Game } from 'phaser';
 import {
     canReady,
     newBattle,
@@ -18,7 +20,7 @@ import {
 } from './game/main';
 import { board, coordinate, passable } from './game/map';
 import { skills } from './game/skills';
-import { animateAction, effects } from './effects';
+import { BattleScene, type SceneHooks } from './scene';
 import { icon } from './icons';
 import { journalContent } from './journal';
 import { connect, turnStatus } from './online';
@@ -28,9 +30,11 @@ import { watch } from './live';
 
 const $ = (query: string) => document.querySelector<HTMLElement>(query)!;
 const field = $('#board');
+const a11y = $('#board-a11y');
 const dialog = document.querySelector<HTMLDialogElement>('#info')!;
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const wide = matchMedia('(min-width: 1180px)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = battle.units[0];
@@ -117,17 +121,38 @@ wide.addEventListener('change', () => {
 
 field.style.setProperty('--cols', String(board.width));
 field.style.aspectRatio = `${board.width}/${board.height}`;
-const cells = board.tiles.map((tile, cell) => {
+
+// The Phaser canvas replaces the old DOM grid; a visually hidden mirror of
+// real buttons keeps keyboard and screen-reader play intact.
+const hooks: SceneHooks = {
+    onCell: cell => void tap(cell),
+    reduced: () => reducedMotion.matches,
+    beep
+};
+const boardScene = new BattleScene();
+boardScene.hooks = hooks;
+const game = new Game({
+    type: Phaser.WEBGL,
+    parent: field.id,
+    transparent: true,
+    scale: {
+        mode: Phaser.Scale.FIT,
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+        width: board.width * 32,
+        height: board.height * 32
+    },
+    scene: [boardScene]
+});
+// @ts-expect-error — test hook used by the render test-suite
+window.__bt = { game, boardScene };
+
+const a11yCells = board.tiles.map((_, cell) => {
     const el = document.createElement('button');
-    el.className = tile === 'rock' ? 'grass rock' : tile;
-    el.style.setProperty('--variant', `${(((cell * 7 + Math.floor(cell / board.width) * 3) % 8) * 100) / 7}%`);
-    el.addEventListener('click', () => {
-        void tap(cell);
-    });
-    field.append(el);
+    el.type = 'button';
+    el.addEventListener('click', () => void tap(cell));
+    a11y.append(el);
     return el;
 });
-field.append(effects);
 
 function hp(u: Unit) {
     return `<span class="hp">${Array.from(
@@ -145,27 +170,23 @@ function drawField() {
         attack: 'атаковать',
         skill: `применить навык «${skills[active.skill].name}»`
     }[mode];
-    cells.forEach((el, cell) => {
+    // Canvas rendering lives in the Phaser scene; this mirror keeps the
+    // screen-reader/keyboard surface equivalent to the old DOM grid.
+    a11yCells.forEach((el, cell) => {
         const u = occupant(battle, cell);
         const target = legal.has(cell) && canPlay();
         const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[board.tiles[cell]];
-        el.dataset.hint = target ? mode : '';
         const zone = battle.round === 0 ? board.zones.findIndex(zoneCells => zoneCells.includes(cell)) : -1;
-        el.dataset.zone = zone < 0 ? '' : String(zone);
-        el.classList.toggle('selected', active === u && battle.round > 0 && battle.winner === null);
         el.setAttribute(
             'aria-label',
             `${terrain} ${coordinate(cell)}` +
                 (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
                 (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') +
-                (target ? `, ${action}` : '')
+                (target ? `, ${action}` : '') +
+                (active === u && battle.round > 0 && battle.winner === null ? ', выбран' : '')
         );
-        const html = u
-            ? `<span class="bot team${u.side} ${u.spent ? 'spent' : ''}">
-            ${hp(u)}${sprite(u)}${u.marked ? '<b>!</b>' : ''}</span>`
-            : '';
-        if (el.innerHTML !== html) el.innerHTML = html;
     });
+    boardScene?.sync(battle, active, legal, canPlay());
 }
 
 function drawScore() {
@@ -336,8 +357,7 @@ function refresh(before?: typeof battle) {
     drawJournal(!before);
     if (before && before.winner !== null) return;
     const entry = before && battle.log[before.log.length];
-    if (!before) effects.replaceChildren();
-    else if (entry) animateAction(cells, before, entry, beep);
+    if (before && entry) void boardScene?.animate(entry, before);
     if (before && before.round !== battle.round)
         toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
     clearTimeout(resultTimer);
@@ -541,6 +561,9 @@ async function handleClick(event: MouseEvent) {
 
 header();
 render();
+game.events.once(Phaser.Core.Events.READY, () =>
+    boardScene.sync(battle, active, targets(battle, active, mode), canPlay())
+);
 if (launch.isTelegram) initTelegram();
 if (live !== null) {
     if (wide.matches) openJournal();

@@ -1311,3 +1311,19 @@ form button:not(.close) {
         animation: none !important;
     }
 }
+/* Screen-reader mirror of the Phaser board: real buttons per cell. */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+#board canvas {
+    display: block;
+    image-rendering: pixelated;
+}

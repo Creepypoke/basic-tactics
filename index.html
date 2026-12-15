@@ -13,7 +13,10 @@
         <main>
             <section class="arena">
                 <div class="score panel"></div>
-                <div class="frame"><div id="board" aria-label="Поле боя"></div></div>
+                <div class="frame">
+                    <div id="board" aria-label="Поле боя"></div>
+                    <div id="board-a11y" class="visually-hidden" aria-label="Клетки поля"></div>
+                </div>
             </section>
             <aside></aside>
             <dialog id="journal" aria-labelledby="journal-title">
