@@ -7,11 +7,7 @@
         "typescript/no-floating-promises": "error",
         "typescript/no-misused-promises": "error",
         "typescript/await-thenable": "error",
-        "import/no-unassigned-import": ["warn", { "allow": ["**/*.css", "@fontsource-variable/golos-text"] }],
-        "import/no-named-as-default-member": "off",
-        "typescript/no-unsafe-type-assertion": "off",
-        "typescript/no-unsafe-class-instance-assignment": "off",
-        "eslint/no-underscore-dangle": ["warn", { "allow": ["__bt"] }]
+        "import/no-unassigned-import": ["warn", { "allow": ["**/*.css", "@fontsource-variable/golos-text"] }]
     },
     "ignorePatterns": ["dist/"],
     "overrides": [

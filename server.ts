@@ -58,7 +58,7 @@ const server = Bun.serve<Client>({
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/healthz') return new Response('ok');
         const name = path === '/' ? '/index.html' : path;
-        if (/^\/([\w.-]+\/)*[\w.-]+\.(png|js|css|woff2?|html|tmj)$/.test(name)) {
+        if (/^\/[\w.-]+\.(png|js|css|woff2?|html)$/.test(name)) {
             const file = Bun.file((production ? 'dist' : 'public') + name);
             return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
         }

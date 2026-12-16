@@ -3,8 +3,6 @@ import '@fontsource/russo-one/cyrillic-400.css';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource-variable/golos-text';
 import './style.css';
-import Phaser from 'phaser';
-import { Game } from 'phaser';
 import {
     canReady,
     newBattle,
@@ -20,7 +18,7 @@ import {
 } from './game/main';
 import { board, coordinate, passable } from './game/map';
 import { skills } from './game/skills';
-import { BattleScene, type SceneHooks } from './scene';
+import type { BoardView } from './scene';
 import { icon } from './icons';
 import { journalContent } from './journal';
 import { connect, turnStatus } from './online';
@@ -120,39 +118,40 @@ wide.addEventListener('change', () => {
 });
 
 field.style.setProperty('--cols', String(board.width));
+a11y.style.setProperty('--cols', String(board.width));
 field.style.aspectRatio = `${board.width}/${board.height}`;
 
-// The Phaser canvas replaces the old DOM grid; a visually hidden mirror of
-// real buttons keeps keyboard and screen-reader play intact.
-const hooks: SceneHooks = {
-    onCell: cell => void tap(cell),
-    reduced: () => reducedMotion.matches,
-    beep
-};
-const boardScene = new BattleScene();
-boardScene.hooks = hooks;
-const game = new Game({
-    type: Phaser.WEBGL,
-    parent: field.id,
-    transparent: true,
-    scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH,
-        width: board.width * 32,
-        height: board.height * 32
-    },
-    scene: [boardScene]
-});
-// @ts-expect-error — test hook used by the render test-suite
-window.__bt = { game, boardScene };
-
+// The Phaser canvas (loaded lazily: the engine is ~1.6 MB) draws the field;
+// a visually hidden mirror of real buttons keeps keyboard and screen-reader
+// play intact and shows its focus on the canvas.
+let boardView: BoardView | undefined;
 const a11yCells = board.tiles.map((_, cell) => {
     const el = document.createElement('button');
     el.type = 'button';
     el.addEventListener('click', () => void tap(cell));
+    el.addEventListener('focus', () => boardView?.focus(cell));
+    el.addEventListener('blur', () => boardView?.focus(null));
     a11y.append(el);
     return el;
 });
+function boardState() {
+    return { battle, active, legal: targets(battle, active, mode), mode, canAct: canPlay() };
+}
+async function mountBoard() {
+    try {
+        const { createBoard } = await import('./scene');
+        boardView = await createBoard(field, {
+            onCell: cell => void tap(cell),
+            reduced: () => reducedMotion.matches,
+            beep
+        });
+        boardView.sync(boardState());
+        field.classList.add('ready');
+    } catch (error) {
+        console.error('Board renderer failed; the accessible cell list stays available', error);
+        a11y.classList.remove('visually-hidden');
+    }
+}
 
 function hp(u: Unit) {
     return `<span class="hp">${Array.from(
@@ -183,10 +182,12 @@ function drawField() {
                 (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
                 (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') +
                 (target ? `, ${action}` : '') +
+                (u?.marked ? ', метка' : '') +
+                (u?.spent && battle.round ? ', уже ходил' : '') +
                 (active === u && battle.round > 0 && battle.winner === null ? ', выбран' : '')
         );
     });
-    boardScene?.sync(battle, active, legal, canPlay());
+    boardView?.sync({ battle, active, legal, mode, canAct: canPlay() });
 }
 
 function drawScore() {
@@ -357,7 +358,7 @@ function refresh(before?: typeof battle) {
     drawJournal(!before);
     if (before && before.winner !== null) return;
     const entry = before && battle.log[before.log.length];
-    if (before && entry) void boardScene?.animate(entry, before);
+    if (before && entry) boardView?.animate(entry, before);
     if (before && before.round !== battle.round)
         toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
     clearTimeout(resultTimer);
@@ -561,12 +562,11 @@ async function handleClick(event: MouseEvent) {
 
 header();
 render();
-game.events.once(Phaser.Core.Events.READY, () =>
-    boardScene.sync(battle, active, targets(battle, active, mode), canPlay())
-);
+// Agents must keep their tools even if the canvas cannot start (no WebGL/Canvas, headless).
+registerWebMCP(session, act);
+void mountBoard();
 if (launch.isTelegram) initTelegram();
 if (live !== null) {
     if (wide.matches) openJournal();
     watch(live, battle, refresh);
 } else if (launch.room) join(launch.room);
-registerWebMCP(session, act);
