@@ -7,7 +7,7 @@
     "repository": "github:Creepypoke/basic-tactics",
     "scripts": {
         "dev": "bun --hot server.ts",
-        "build": "bun build ./index.html --outdir dist --minify && cp public/*.png dist/",
+        "build": "bun build ./index.html --outdir dist --minify --splitting && cp public/*.png dist/",
         "start": "bun server.ts --production",
         "test": "bun test",
         "check": "tsc",
@@ -18,7 +18,8 @@
     "dependencies": {
         "@fontsource-variable/golos-text": "^5.3.1",
         "@fontsource/press-start-2p": "^5.3.1",
-        "@fontsource/russo-one": "^5.3.1"
+        "@fontsource/russo-one": "^5.3.1",
+        "phaser": "4.3.0"
     },
     "devDependencies": {
         "@types/bun": "^1.4.5",

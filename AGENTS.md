@@ -9,7 +9,7 @@
 - **Bun** (проверено с 1.4.4) устанавливает зависимости по `bun.lock`, запускает сервер, сборку и тесты. Команды запускай из корня.
 - `bun install` — установить зависимости. `bun run dev` — клиент и сервер вместе на `http://localhost:8080`. Если порт занят, используй `PORT=8081 bun run dev`.
 - `bun run build` собирает клиент в `dist/`. `bun run start` требует готовую сборку. Не редактируй `dist/` как исходники и не добавляй сборку в Git.
-- Команды определены в [package.json](package.json). Рендеринг — DOM и CSS, без Phaser.
+- Команды определены в [package.json](package.json). Поле боя рисует Phaser 4 ([src/scene.ts](src/scene.ts), загружается лениво отдельным чанком). Остальной интерфейс — DOM и CSS. Скрытое зеркало `#board-a11y` с кнопками клеток отвечает за клавиатуру и скринридеры.
 - До правок проверь `git status --short`. Сохраняй чужие изменения, включая незакоммиченные файлы. Не перезапускай сервер активной сетевой партии ради теста: комнаты хранятся в памяти. Используй другой порт.
 
 ## Куда вносить изменения
@@ -20,6 +20,7 @@
 | Параметры бойцов и эффекты            | `src/game/squads.json`, `src/game/skills.ts`, спрайты `public/*.png`             |
 | Карта и координаты                    | `src/game/arena.tmj`, `src/game/map.ts`, `public/terrain.png`                    |
 | Управление, HUD, звук и адаптивность  | `index.html`, `src/main.ts`, `src/style.css`, `src/icons.ts`                     |
+| Отрисовка поля и эффекты              | `src/scene.ts` (Phaser 4), карта `src/game/arena.tmj`                            |
 | Комнаты, реконнект                    | `server.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts` |
 | Запуск из Telegram                    | `src/telegram.ts`, `tests/telegram.test.ts`                                      |
 | WebMCP и браузерный API               | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README                        |

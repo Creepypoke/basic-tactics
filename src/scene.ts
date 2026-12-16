@@ -1,0 +1,648 @@
+import * as Phaser from 'phaser';
+import arena from './game/arena.tmj' with { type: 'json' };
+import { squads, type Battle, type Mode, type Unit } from './game/main';
+import { board, distance } from './game/map';
+import { skills } from './game/skills';
+import { icon } from './icons';
+
+/**
+ * Phaser 4 view of the battle field. The scene is a dumb view: every state
+ * change arrives via sync(), every tap leaves through hooks.onCell(). Game
+ * rules stay in src/game; this module is loaded lazily by src/main.ts.
+ */
+
+export type BoardHooks = {
+    /** A cell was tapped; the host decides what action (if any) it means. */
+    onCell: (cell: number) => void;
+    /** Reduced-motion preference, mirrored from the host page. */
+    reduced: () => boolean;
+    /** Sound hook shared with the DOM UI; delay is in milliseconds. */
+    beep: (hz: number, delay?: number) => void;
+};
+
+export type BoardState = { battle: Battle; active: Unit; legal: Set<number>; mode: Mode; canAct: boolean };
+
+export type BoardView = {
+    sync: (state: BoardState) => void;
+    animate: (entry: Entry, before: Battle) => void;
+    /** Draws the keyboard focus frame for the a11y mirror; null hides it. */
+    focus: (cell: number | null) => void;
+};
+
+type Entry = Battle['log'][number];
+type CastEntry = Extract<Entry, { kind: 'attack' | 'skill' }>;
+type UnitView = {
+    body: Phaser.GameObjects.Container;
+    sprite: Phaser.GameObjects.Image;
+    hp: Phaser.GameObjects.Graphics;
+    mark: Phaser.GameObjects.Text;
+};
+type Point = { x: number; y: number };
+type Range = { from: number; to: number };
+
+/** Tile size in world units (matches the Tiled map). */
+const S = 32;
+/** Internal render scale: the canvas is drawn at 3x and downscaled by CSS, so text stays crisp. */
+const Z = 3;
+const zoneColor = [0x66d8ff, 0xff7773];
+const tintColor = [0x8fe8ff, 0xff9d99];
+const skillColor: Record<string, number> = {
+    attack: 0xffba43,
+    ram: 0xffa346,
+    blast: 0xd88aff,
+    swap: 0x64faff,
+    repair: 0x65ffac,
+    drain: 0xff527f,
+    mark: 0xff527f,
+    finish: 0xff5467,
+    pull: 0x64faff
+};
+const fxIcons = ['burst', 'ring', 'lock', 'slash', 'heart', 'plus', 'end'] as const;
+type FxIcon = (typeof fxIcons)[number];
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+const col = (cell: number) => cell % board.width;
+const row = (cell: number) => Math.floor(cell / board.width);
+const center = (cell: number): Point => ({ x: col(cell) * S + S / 2, y: row(cell) * S + S / 2 });
+
+/** Rasterises the pixel icons from src/icons.ts into white images that Phaser can tint. */
+async function rasterize(name: FxIcon) {
+    const svg = icon(name)
+        .replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${S * Z}" height="${S * Z}" `)
+        .replace('currentColor', '#fff');
+    const img = new Image();
+    img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    await img.decode();
+    return [name, img] as const;
+}
+
+class BattleScene extends Phaser.Scene {
+    private views = new Map<number, UnitView>();
+    /** Units with running tweens: sync() leaves them alone until the tween releases them. */
+    private busy = new Map<number, number>();
+    private state: BoardState | null = null;
+    private seen: { battle: Battle | null; log: number } = { battle: null, log: -1 };
+    private zone!: Phaser.GameObjects.Graphics;
+    private hint!: Phaser.GameObjects.Graphics;
+    private danger!: Phaser.GameObjects.Graphics;
+    private selected!: Phaser.GameObjects.Graphics;
+    private focusFrame!: Phaser.GameObjects.Graphics;
+
+    constructor(
+        private hooks: BoardHooks,
+        private icons: (readonly [FxIcon, HTMLImageElement])[],
+        private ready: () => void
+    ) {
+        super('battle');
+    }
+
+    preload() {
+        // The same Tiled map the rules load: one source of truth for terrain.
+        this.load.tilemapTiledJSON('arena', structuredClone(arena));
+        this.load.image('terrain', '/terrain.png');
+        for (const squad of squads) for (const u of squad.units) this.load.image(u.sprite, `/${u.sprite}.png`);
+    }
+
+    create() {
+        for (const [name, img] of this.icons) this.textures.addImage(`fx-${name}`, img);
+        this.buildMap();
+        this.cameras.main.setZoom(Z).centerOn((board.width * S) / 2, (board.height * S) / 2);
+        this.zone = this.add.graphics().setDepth(2);
+        this.hint = this.add.graphics().setDepth(3);
+        this.danger = this.add.graphics().setDepth(3);
+        this.selected = this.add.graphics().setDepth(4);
+        this.focusFrame = this.add.graphics().setDepth(40);
+        if (!this.hooks.reduced())
+            this.tweens.add({ targets: this.danger, alpha: 0.55, duration: 500, yoyo: true, repeat: -1 });
+        // A DOM click (not Phaser pointer events) gives one event per tap for
+        // mouse and touch and does not block page scrolling on mobile.
+        const canvas = this.game.canvas;
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.addEventListener('click', event => {
+            const rect = canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const x = Math.floor(((event.clientX - rect.left) / rect.width) * board.width),
+                y = Math.floor(((event.clientY - rect.top) / rect.height) * board.height);
+            if (x >= 0 && y >= 0 && x < board.width && y < board.height) this.hooks.onCell(y * board.width + x);
+        });
+        this.ready();
+    }
+
+    private buildMap() {
+        const map = this.make.tilemap({ key: 'arena' });
+        const tiles = map.addTilesetImage('terrain', 'terrain');
+        const layer = tiles && map.createLayer('ground', tiles);
+        if (!(layer instanceof Phaser.Tilemaps.TilemapLayer))
+            throw new Error('Missing ground layer or terrain tileset');
+        // Deterministic flips add variety to grass only; rocks and the beacon keep their orientation.
+        layer.forEachTile(tile => {
+            if (board.tiles[tile.y * board.width + tile.x] !== 'grass') return;
+            const variant = (tile.x * 7 + tile.y * 3) % 8;
+            tile.flipX = variant % 2 === 1;
+            tile.flipY = variant % 4 >= 2;
+        });
+    }
+
+    // ---------- state -> pixels ----------
+
+    sync(state: BoardState) {
+        const fresh = state.battle !== this.seen.battle || state.battle.log.length !== this.seen.log;
+        // A new snapshot wins over any animation still running for the previous one.
+        if (fresh) this.settleAll();
+        this.seen = { battle: state.battle, log: state.battle.log.length };
+        this.state = state;
+        this.drawZones();
+        for (const u of state.battle.units) this.drawUnit(u.id);
+        this.drawSelection();
+        this.drawHints();
+    }
+
+    focus(cell: number | null) {
+        const g = this.focusFrame;
+        g.clear();
+        if (cell === null) return;
+        const { x, y } = center(cell);
+        g.lineStyle(3, 0x11192d, 1).strokeRect(x - S / 2 + 1.5, y - S / 2 + 1.5, S - 3, S - 3);
+        g.lineStyle(1.5, 0xffffff, 1).strokeRect(x - S / 2 + 1.5, y - S / 2 + 1.5, S - 3, S - 3);
+    }
+
+    private settleAll() {
+        for (const v of this.views.values()) this.tweens.killTweensOf([v.body, v.sprite]);
+        this.busy.clear();
+    }
+
+    private view(u: Unit): UnitView {
+        let v = this.views.get(u.id);
+        if (v) return v;
+        const sprite = this.add.image(0, 0, u.sprite);
+        const hp = this.add.graphics();
+        const mark = this.add
+            .text(12, -10, '!', {
+                fontFamily: 'Arial Black, sans-serif',
+                fontSize: '14px',
+                color: '#ff527f',
+                stroke: '#32162e',
+                strokeThickness: 3,
+                resolution: Z
+            })
+            .setOrigin(0.5, 1)
+            .setVisible(false);
+        const body = this.add.container(0, 0, [sprite, hp, mark]).setVisible(false);
+        v = { body, sprite, hp, mark };
+        this.views.set(u.id, v);
+        return v;
+    }
+
+    private hold(id: number) {
+        this.busy.set(id, (this.busy.get(id) ?? 0) + 1);
+    }
+
+    private release(id: number) {
+        const n = (this.busy.get(id) ?? 1) - 1;
+        if (n > 0) {
+            this.busy.set(id, n);
+            return;
+        }
+        this.busy.delete(id);
+        this.drawUnit(id);
+    }
+
+    /** Puts a unit exactly where the current snapshot says, resetting any tween leftovers. */
+    private drawUnit(id: number) {
+        if (!this.state || this.busy.has(id)) return;
+        const { battle } = this.state;
+        const u = battle.units[id];
+        const v = this.view(u);
+        if (!u.hp || u.cell < 0) {
+            v.body.setVisible(false);
+            return;
+        }
+        const { x, y } = center(u.cell);
+        v.body
+            .setPosition(x, y)
+            .setDepth(10 + row(u.cell) / 100)
+            .setScale(1)
+            .setAlpha(u.spent && battle.round ? 0.55 : 1)
+            .setVisible(true);
+        v.sprite.setTexture(u.sprite).setPosition(0, 0).setScale(1).setTintMode(Phaser.TintModes.MULTIPLY);
+        v.sprite.setTint(tintColor[u.side]);
+        this.drawHp(v, u);
+        v.mark.setVisible(u.marked);
+    }
+
+    private drawHp(v: UnitView, u: Unit) {
+        const g = v.hp;
+        g.clear();
+        const width = 26,
+            per = width / u.maxHp;
+        g.fillStyle(0x10142c, 0.85).fillRect(-width / 2 - 1, -23, width + 2, 5);
+        for (let i = 0; i < u.maxHp; i++) {
+            g.fillStyle(i < u.hp ? (u.hp / u.maxHp > 0.5 ? 0x65ffac : 0xffba43) : 0x3a3f63, 1);
+            g.fillRect(-width / 2 + i * per, -22, per - 1, 3);
+        }
+    }
+
+    private drawZones() {
+        const g = this.zone;
+        g.clear();
+        if (!this.state || this.state.battle.round !== 0) return;
+        board.zones.forEach((cells, side) => {
+            for (const cell of cells) {
+                const { x, y } = center(cell);
+                g.fillStyle(zoneColor[side], 0.22).fillRect(x - S / 2, y - S / 2, S, S);
+                g.lineStyle(1, zoneColor[side], 0.65).strokeRect(x - 15.5, y - 15.5, 31, 31);
+            }
+        });
+    }
+
+    private drawSelection() {
+        const g = this.selected;
+        g.clear();
+        const s = this.state;
+        if (!s || !s.battle.round || s.battle.winner !== null || s.active.hp <= 0 || s.active.cell < 0) return;
+        const { x, y } = center(s.active.cell);
+        g.fillStyle(0x0b5678, 0.5).fillRect(x - S / 2, y - S / 2, S, S);
+        g.lineStyle(2, 0xffef88, 1).strokeRect(x - 15, y - 15, 30, 30);
+    }
+
+    /** Mode-specific target highlight, mirroring the former CSS hints. */
+    private drawHints() {
+        const g = this.hint,
+            d = this.danger;
+        g.clear();
+        d.clear();
+        const s = this.state;
+        if (!s?.canAct) return;
+        for (const cell of s.legal) {
+            const { x, y } = center(cell);
+            const left = x - S / 2,
+                top = y - S / 2;
+            if (s.mode === 'deploy') {
+                const color = zoneColor[s.active.side];
+                g.fillStyle(color, 0.44).fillRect(left, top, S, S);
+                g.lineStyle(2, color, 1).strokeRect(left + 1, top + 1, S - 2, S - 2);
+                g.fillStyle(color, 1).fillCircle(x, y, 3.8);
+                g.fillStyle(0xffffff, 1).fillCircle(x, y, 2.2);
+            } else if (s.mode === 'move') {
+                if (cell === board.beacon) {
+                    g.lineStyle(3, 0xa0f4ff, 1).strokeRect(left + 1.5, top + 1.5, S - 3, S - 3);
+                    continue;
+                }
+                g.fillStyle(0x008fdb, 0.39).fillRect(left, top, S, S);
+                g.lineStyle(2, 0x77deff, 0.82).strokeRect(left + 1, top + 1, S - 2, S - 2);
+                g.fillStyle(0x318bc6, 1).fillCircle(x, y, 3.8);
+                g.fillStyle(0xc0faff, 1).fillCircle(x, y, 2.6);
+            } else {
+                d.fillStyle(s.mode === 'skill' ? 0xaf59f7 : 0xf74b3a, 0.6).fillRect(left, top, S, S);
+                d.lineStyle(3, 0xffefbf, 1).strokeRect(left + 1.5, top + 1.5, S - 3, S - 3);
+            }
+        }
+    }
+
+    // ---------- log entry -> effects ----------
+
+    /** Animates one log entry on top of the already synced final state. */
+    animate(entry: Entry, before: Battle) {
+        if (!this.state || entry.kind === 'ready' || entry.kind === 'end' || entry.kind === 'flag') return;
+        if (this.hooks.reduced()) {
+            if (entry.kind === 'attack' || entry.kind === 'skill') this.castReduced(entry);
+            return;
+        }
+        if (entry.kind === 'move') return this.slide(entry.id, entry.from, entry.to, 0);
+        if (entry.kind === 'deploy') {
+            const v = this.view(before.units[entry.id]);
+            const { x, y } = center(entry.to);
+            this.hold(entry.id);
+            v.body.setPosition(x, y - 14).setAlpha(0);
+            this.tweens.add({
+                targets: v.body,
+                y,
+                alpha: 1,
+                duration: 240,
+                ease: 'Quad.easeOut',
+                onComplete: () => this.release(entry.id)
+            });
+            return;
+        }
+        this.cast(entry, before);
+    }
+
+    private castReduced(entry: CastEntry) {
+        for (const eff of entry.effects) {
+            if (!eff.delta) continue;
+            this.hooks.beep(eff.delta < 0 ? 105 : 780, 0);
+            this.floatText(eff.to, eff.delta, 0, true);
+        }
+        if (entry.points) this.floatText(entry.cell, entry.points, 0, true, '#ffd76a');
+    }
+
+    private slide(id: number, from: number, to: number, delay: number) {
+        if (from === to || !this.state) return;
+        const v = this.view(this.state.battle.units[id]);
+        const a = center(from),
+            b = center(to);
+        this.hold(id);
+        v.body.setPosition(a.x, a.y);
+        this.tweens.add({
+            targets: v.body,
+            x: b.x,
+            y: b.y,
+            duration: 220,
+            delay,
+            ease: 'Quad.easeOut',
+            onComplete: () => this.release(id)
+        });
+    }
+
+    private cast(entry: CastEntry, before: Battle) {
+        const actor = before.units[entry.id],
+            target = before.units[entry.target];
+        const skill = entry.kind === 'skill' ? actor.skill : 'attack';
+        const tint = skillColor[skill] ?? 0xd88aff;
+        const range = distance(actor.cell, target.cell);
+        const impact = 110 + range * 28;
+        const from = center(actor.cell),
+            to = center(target.cell);
+        if (skill !== 'attack') this.label(actor.cell, target.cell, skills[skill].name, tint);
+        if (skill !== 'swap') {
+            // Melee lunges into the target; ranged units recoil and fire a projectile.
+            const reach = range === 1 ? (skill === 'ram' ? 0.62 : 0.34) : -0.04;
+            const v = this.view(actor);
+            this.hold(actor.id);
+            v.body.setPosition(from.x, from.y);
+            this.tweens.add({
+                targets: v.body,
+                x: from.x + (to.x - from.x) * reach,
+                y: from.y + (to.y - from.y) * reach,
+                duration: impact,
+                yoyo: true,
+                ease: 'Quad.easeIn',
+                onComplete: () => this.release(actor.id)
+            });
+            if (range > 1 || skill === 'pull')
+                this.projectile(skill === 'pull' ? to : from, skill === 'pull' ? from : to, skill, tint, impact);
+            this.skillEffect(skill, from, to, target.cell, tint, impact);
+        }
+        for (const eff of entry.effects) {
+            const delay = impact + (eff.delta > 0 && skill === 'drain' ? 290 : 0);
+            const dying = eff.delta < 0 && !eff.hp;
+            if (skill === 'swap') this.swapIn(eff.id, eff.to);
+            else if (!dying) this.slide(eff.id, eff.from, eff.to, impact);
+            if (!eff.delta) continue;
+            this.hooks.beep(eff.delta < 0 ? 105 : 780, delay);
+            if (dying) this.die(eff.id, eff.from, eff.to, delay);
+            else if (eff.delta < 0) this.hurt(eff.id, delay);
+            else if (skill === 'drain') this.heal(eff.to, delay);
+            if (eff.delta < 0) this.burst(eff.from, dying ? 0xff642d : 0xffb733, delay, dying);
+            this.floatText(eff.to, eff.delta, delay, false);
+        }
+        // Points float over the cell that was hit, not over the target's unit id.
+        if (entry.points) this.floatText(entry.cell, entry.points, impact + 200, false, '#ffd76a');
+    }
+
+    private skillEffect(skill: string, from: Point, to: Point, cell: number, tint: number, impact: number) {
+        if (skill === 'blast') this.fx('ring', to, tint, { scale: { from: 0.3, to: 2.8 }, fade: true }, 450, impact);
+        else if (skill === 'mark')
+            this.fx('lock', to, tint, { scale: { from: 1.65, to: 0.9 }, fade: true }, 650, impact);
+        else if (skill === 'drain')
+            this.fx('heart', to, tint, { scale: { from: 0.35, to: 0.6 }, move: from }, 290, impact);
+        else if (skill === 'repair') this.heal(cell, impact);
+        else if (skill === 'finish')
+            for (const sign of [1, -1])
+                this.fx(
+                    'slash',
+                    to,
+                    tint,
+                    { scale: { from: 0.3, to: 1.5 }, flip: sign < 0, fade: true },
+                    350,
+                    impact + (sign < 0 ? 90 : 0)
+                );
+    }
+
+    private projectile(a: Point, b: Point, skill: string, tint: number, duration: number) {
+        const pull = skill === 'pull';
+        const shot = pull
+            ? this.icon('end', a, tint)
+            : this.add.rectangle(a.x, a.y, S * 0.85, S * 0.09, 0xffffff).setStrokeStyle(2, tint);
+        const base = shot.scale;
+        shot.setRotation(Math.atan2(b.y - a.y, b.x - a.x))
+            .setDepth(22)
+            .setScale(base * (pull ? 0.65 : 1));
+        this.tweens.add({
+            targets: shot,
+            x: b.x,
+            y: b.y,
+            scale: base * (pull ? 0.35 : 1),
+            duration,
+            ease: 'Quad.easeOut',
+            onComplete: () => shot.destroy()
+        });
+    }
+
+    private swapIn(id: number, cell: number) {
+        const v = this.view(this.state!.battle.units[id]);
+        this.fx('ring', center(cell), skillColor.swap, { scale: { from: 0.2, to: 1.2 }, fade: true }, 460, 0);
+        this.hold(id);
+        v.sprite.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff).setScale(0, 1.4);
+        this.tweens.add({
+            targets: v.sprite,
+            scaleX: 1,
+            scaleY: 1,
+            duration: 380,
+            ease: 'Back.easeOut',
+            onComplete: () => this.release(id)
+        });
+    }
+
+    private hurt(id: number, delay: number) {
+        const v = this.view(this.state!.battle.units[id]);
+        this.hold(id);
+        this.time.delayedCall(delay, () => v.sprite.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff));
+        this.time.delayedCall(delay + 110, () => v.sprite.setTintMode(Phaser.TintModes.MULTIPLY));
+        this.tweens.add({
+            targets: v.sprite,
+            x: { from: -3, to: 3 },
+            duration: 55,
+            yoyo: true,
+            repeat: 1,
+            delay,
+            onComplete: () => this.release(id)
+        });
+    }
+
+    private die(id: number, from: number, to: number, delay: number) {
+        const v = this.view(this.state!.battle.units[id]);
+        const a = center(from),
+            b = center(to);
+        this.hold(id);
+        v.body.setPosition(a.x, a.y).setAlpha(1).setScale(1).setVisible(true);
+        this.tweens.add({
+            targets: v.body,
+            x: b.x,
+            y: b.y,
+            alpha: 0,
+            scale: 0.2,
+            duration: 350,
+            delay,
+            ease: 'Quad.easeIn',
+            onStart: () => void v.sprite.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff),
+            onComplete: () => this.release(id)
+        });
+    }
+
+    private burst(cell: number, color: number, delay: number, destroyed: boolean) {
+        const size = destroyed ? 1.65 : 1;
+        const c = center(cell);
+        this.fx('burst', c, color, { scale: { from: 0.35, to: 1.3 * size }, fade: true }, 250, delay);
+        for (let i = 0; i < 8; i++) {
+            const angle = (i * Math.PI) / 4;
+            const radius = (i % 2 ? 0.72 : 0.54) * size * S;
+            const bit = this.add
+                .rectangle(c.x, c.y, S * 0.12, S * 0.12, i % 2 ? color : 0xfffad3)
+                .setDepth(23)
+                .setScale(1.4)
+                .setVisible(false);
+            this.tweens.add({
+                targets: bit,
+                x: c.x + Math.cos(angle) * radius,
+                y: c.y + Math.sin(angle) * radius,
+                scale: 0.25,
+                alpha: { from: 1, to: 0 },
+                duration: 410,
+                delay,
+                ease: 'Quad.easeOut',
+                onStart: () => void bit.setVisible(true),
+                onComplete: () => bit.destroy()
+            });
+        }
+    }
+
+    private heal(cell: number, delay: number) {
+        const c = center(cell);
+        [-0.26, 0.22, 0].forEach((shift, i) =>
+            this.fx(
+                'plus',
+                { x: c.x + shift * S, y: c.y + 0.3 * S },
+                0x65ffac,
+                { scale: { from: 0.2, to: 0.32 }, move: { x: c.x + shift * S, y: c.y - 0.65 * S }, fade: true },
+                520,
+                delay + i * 95
+            )
+        );
+    }
+
+    private label(cell: number, target: number, text: string, color: number) {
+        const dx = col(cell) === 0 ? 0.8 : col(cell) === board.width - 1 ? -0.8 : 0;
+        const below = row(cell) === 0 || (row(cell) < board.height - 1 && row(target) <= row(cell));
+        const c = center(cell);
+        const tag = this.add
+            .text(c.x + dx * S, c.y + (below ? 0.84 : -0.84) * S, text, {
+                fontFamily: 'Russo One, sans-serif',
+                fontSize: '9px',
+                color: hex(color),
+                backgroundColor: '#10152df2',
+                padding: { x: 3, y: 2 },
+                resolution: Z
+            })
+            .setOrigin(0.5)
+            .setDepth(30);
+        this.tweens.add({ targets: tag, alpha: 0, delay: 680, duration: 220, onComplete: () => tag.destroy() });
+    }
+
+    private floatText(cell: number, delta: number, delay: number, still: boolean, color?: string) {
+        const c = center(cell);
+        const text = this.add
+            .text(c.x, c.y, `${delta > 0 ? '+' : ''}${delta}`, {
+                fontFamily: '"Press Start 2P", monospace',
+                fontSize: '8px',
+                color: color ?? (delta > 0 ? '#87ffae' : '#fff1aa'),
+                stroke: '#32162e',
+                strokeThickness: 3,
+                resolution: Z
+            })
+            .setOrigin(0.5)
+            .setDepth(31)
+            .setVisible(still);
+        if (still) {
+            this.time.delayedCall(880, () => text.destroy());
+            return;
+        }
+        const rise = row(cell) ? -0.8 * S : 0.7 * S;
+        this.tweens.add({
+            targets: text,
+            y: c.y + rise,
+            alpha: { from: 1, to: 0, ease: 'Cubic.easeIn' },
+            scale: { from: 1.4, to: 1 },
+            duration: 880,
+            delay,
+            onStart: () => void text.setVisible(true),
+            onComplete: () => text.destroy()
+        });
+    }
+
+    private icon(name: FxIcon, at: Point, tint: number) {
+        const key = `fx-${name}`;
+        const img = this.textures.exists(key)
+            ? this.add.image(at.x, at.y, key).setDisplaySize(S, S)
+            : this.add.image(at.x, at.y, '__WHITE').setDisplaySize(S / 3, S / 3);
+        return img.setTint(tint).setDepth(24);
+    }
+
+    /** One-shot icon effect: scales (relative to one cell), optionally moves and fades, then removes itself. */
+    private fx(
+        name: FxIcon,
+        at: Point,
+        tint: number,
+        opts: { scale: Range; move?: Point; fade?: boolean; flip?: boolean },
+        duration: number,
+        delay: number
+    ) {
+        const img = this.icon(name, at, tint).setVisible(false);
+        const base = img.scaleY;
+        const sx = opts.flip ? -base : base;
+        img.setScale(sx * opts.scale.from, base * opts.scale.from);
+        this.tweens.add({
+            targets: img,
+            scaleX: sx * opts.scale.to,
+            scaleY: base * opts.scale.to,
+            ...(opts.move ? { x: opts.move.x, y: opts.move.y } : {}),
+            ...(opts.fade ? { alpha: { from: 1, to: 0 } } : {}),
+            duration,
+            delay,
+            ease: 'Quad.easeOut',
+            onStart: () => void img.setVisible(true),
+            onComplete: () => img.destroy()
+        });
+    }
+}
+
+/** Boots Phaser inside `parent` and resolves once the scene can draw. */
+export async function createBoard(parent: HTMLElement, hooks: BoardHooks): Promise<BoardView> {
+    const icons = (await Promise.allSettled(fxIcons.map(rasterize)))
+        .filter(r => r.status === 'fulfilled')
+        .map(r => r.value);
+    return new Promise((resolve, reject) => {
+        const scene = new BattleScene(hooks, icons, () => resolve(scene));
+        try {
+            const game = new Phaser.Game({
+                // AUTO falls back to Canvas where WebGL is unavailable (old WebViews, headless agents).
+                type: Phaser.AUTO,
+                parent,
+                transparent: true,
+                pixelArt: true,
+                banner: false,
+                input: false,
+                audio: { noAudio: true },
+                scale: {
+                    mode: Phaser.Scale.FIT,
+                    autoCenter: Phaser.Scale.CENTER_BOTH,
+                    width: board.width * S * Z,
+                    height: board.height * S * Z
+                },
+                scene: [scene]
+            });
+            game.events.once(Phaser.Core.Events.DESTROY, () => reject(new Error('Board destroyed before start')));
+        } catch (error) {
+            reject(error instanceof Error ? error : new Error(String(error)));
+        }
+    });
+}

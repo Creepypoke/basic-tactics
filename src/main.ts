@@ -18,7 +18,7 @@ import {
 } from './game/main';
 import { board, coordinate, passable } from './game/map';
 import { skills } from './game/skills';
-import { animateAction, effects } from './effects';
+import type { BoardView } from './scene';
 import { icon } from './icons';
 import { journalContent } from './journal';
 import { connect, turnStatus } from './online';
@@ -28,9 +28,11 @@ import { watch } from './live';
 
 const $ = (query: string) => document.querySelector<HTMLElement>(query)!;
 const field = $('#board');
+const a11y = $('#board-a11y');
 const dialog = document.querySelector<HTMLDialogElement>('#info')!;
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const wide = matchMedia('(min-width: 1180px)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = battle.units[0];
@@ -116,18 +118,40 @@ wide.addEventListener('change', () => {
 });
 
 field.style.setProperty('--cols', String(board.width));
+a11y.style.setProperty('--cols', String(board.width));
 field.style.aspectRatio = `${board.width}/${board.height}`;
-const cells = board.tiles.map((tile, cell) => {
+
+// The Phaser canvas (loaded lazily: the engine is ~1.6 MB) draws the field;
+// a visually hidden mirror of real buttons keeps keyboard and screen-reader
+// play intact and shows its focus on the canvas.
+let boardView: BoardView | undefined;
+const a11yCells = board.tiles.map((_, cell) => {
     const el = document.createElement('button');
-    el.className = tile === 'rock' ? 'grass rock' : tile;
-    el.style.setProperty('--variant', `${(((cell * 7 + Math.floor(cell / board.width) * 3) % 8) * 100) / 7}%`);
-    el.addEventListener('click', () => {
-        void tap(cell);
-    });
-    field.append(el);
+    el.type = 'button';
+    el.addEventListener('click', () => void tap(cell));
+    el.addEventListener('focus', () => boardView?.focus(cell));
+    el.addEventListener('blur', () => boardView?.focus(null));
+    a11y.append(el);
     return el;
 });
-field.append(effects);
+function boardState() {
+    return { battle, active, legal: targets(battle, active, mode), mode, canAct: canPlay() };
+}
+async function mountBoard() {
+    try {
+        const { createBoard } = await import('./scene');
+        boardView = await createBoard(field, {
+            onCell: cell => void tap(cell),
+            reduced: () => reducedMotion.matches,
+            beep
+        });
+        boardView.sync(boardState());
+        field.classList.add('ready');
+    } catch (error) {
+        console.error('Board renderer failed; the accessible cell list stays available', error);
+        a11y.classList.remove('visually-hidden');
+    }
+}
 
 function hp(u: Unit) {
     return `<span class="hp">${Array.from(
@@ -145,27 +169,25 @@ function drawField() {
         attack: 'атаковать',
         skill: `применить навык «${skills[active.skill].name}»`
     }[mode];
-    cells.forEach((el, cell) => {
+    // Canvas rendering lives in the Phaser scene; this mirror keeps the
+    // screen-reader/keyboard surface equivalent to the old DOM grid.
+    a11yCells.forEach((el, cell) => {
         const u = occupant(battle, cell);
         const target = legal.has(cell) && canPlay();
         const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[board.tiles[cell]];
-        el.dataset.hint = target ? mode : '';
         const zone = battle.round === 0 ? board.zones.findIndex(zoneCells => zoneCells.includes(cell)) : -1;
-        el.dataset.zone = zone < 0 ? '' : String(zone);
-        el.classList.toggle('selected', active === u && battle.round > 0 && battle.winner === null);
         el.setAttribute(
             'aria-label',
             `${terrain} ${coordinate(cell)}` +
                 (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
                 (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') +
-                (target ? `, ${action}` : '')
+                (target ? `, ${action}` : '') +
+                (u?.marked ? ', метка' : '') +
+                (u?.spent && battle.round ? ', уже ходил' : '') +
+                (active === u && battle.round > 0 && battle.winner === null ? ', выбран' : '')
         );
-        const html = u
-            ? `<span class="bot team${u.side} ${u.spent ? 'spent' : ''}">
-            ${hp(u)}${sprite(u)}${u.marked ? '<b>!</b>' : ''}</span>`
-            : '';
-        if (el.innerHTML !== html) el.innerHTML = html;
     });
+    boardView?.sync({ battle, active, legal, mode, canAct: canPlay() });
 }
 
 function drawScore() {
@@ -336,8 +358,7 @@ function refresh(before?: typeof battle) {
     drawJournal(!before);
     if (before && before.winner !== null) return;
     const entry = before && battle.log[before.log.length];
-    if (!before) effects.replaceChildren();
-    else if (entry) animateAction(cells, before, entry, beep);
+    if (before && entry) boardView?.animate(entry, before);
     if (before && before.round !== battle.round)
         toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
     clearTimeout(resultTimer);
@@ -541,9 +562,11 @@ async function handleClick(event: MouseEvent) {
 
 header();
 render();
+// Agents must keep their tools even if the canvas cannot start (no WebGL/Canvas, headless).
+registerWebMCP(session, act);
+void mountBoard();
 if (launch.isTelegram) initTelegram();
 if (live !== null) {
     if (wide.matches) openJournal();
     watch(live, battle, refresh);
 } else if (launch.room) join(launch.room);
-registerWebMCP(session, act);

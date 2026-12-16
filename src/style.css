@@ -287,146 +287,19 @@ dialog {
     border-color: #686e96;
 }
 #board {
-    display: grid;
-    grid-template-columns: repeat(var(--cols), 1fr);
-    grid-auto-rows: 1fr;
+    position: relative;
     box-shadow: 0 0 0 3px #11192d;
-    position: relative;
-    isolation: isolate;
+    background: #1f3b2c;
 }
-#board button {
-    min-height: 0;
-    position: relative;
-    box-shadow: none;
-    border: 0;
-    border-radius: 0;
+#board canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
     image-rendering: pixelated;
-    background-size: 100% 100%;
-    transform: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
 }
-#board button > * {
-    pointer-events: none;
-}
-#board .grass {
-    background-image: url('../public/grass.png');
-    background-size: 800% 100%;
-    background-position: var(--variant) center;
-}
-.water {
-    background-image: url('../public/water.png');
-}
-.rock::before {
-    content: '';
-    position: absolute;
-    inset: -6% 0 6%;
-    background: url('../public/rock.png') center/contain;
-}
-.beacon {
-    background-image: url('../public/beacon.png');
-}
-#board button::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-}
-#board [data-zone='0'] {
-    --zone: #66d8ff;
-}
-#board [data-zone='1'] {
-    --zone: #ff7773;
-}
-#board [data-zone]:not([data-zone=''])::after {
-    background: color-mix(in srgb, var(--zone) 24%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zone) 65%, transparent);
-}
-#board [data-zone][data-hint='deploy']::after {
-    background:
-        radial-gradient(circle, white 0 7%, var(--zone) 8% 12%, transparent 13%),
-        color-mix(in srgb, var(--zone) 44%, transparent);
-    box-shadow: inset 0 0 0 2px var(--zone);
-}
-#board [data-hint='move']::after {
-    background: radial-gradient(circle, #c0faff 0 8%, #318bc6 9% 12%, transparent 13%), #008fdb63;
-    box-shadow: inset 0 0 0 2px #77deffd1;
-}
-#board .beacon[data-hint='move']::after {
-    background: transparent;
-    box-shadow:
-        inset 0 0 0 3px #a0f4ff,
-        0 0 12px #fff3a7;
-}
-#board [data-hint='attack']::after,
-#board [data-hint='skill']::after {
-    box-shadow: inset 0 0 0 3px #ffefbf;
-    background: #f74b3a99;
-    animation: pulse 1s infinite alternate;
-}
-#board [data-hint='skill']::after {
-    background: #af59f799;
-}
-@keyframes pulse {
-    to {
-        box-shadow: inset 0 0 0 5px white;
-    }
-}
-#board .selected::after {
-    background: #0b567880;
-    box-shadow:
-        inset 0 0 0 3px #ffef88,
-        0 0 6px #fff291;
-}
-.bot {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-}
-.bot::before {
-    content: '';
-    position: absolute;
-    inset: 64% 7% 3%;
-    border-radius: 100%;
-    background: #162437b8;
-    border-bottom: 3px solid var(--team);
-}
-.bot img {
-    position: absolute;
-    width: 105%;
-    left: -3%;
-    bottom: 1%;
-}
-.selected .bot {
-    filter: drop-shadow(0 1px 1px #192139);
-}
-.selected .bot::after {
-    content: '';
-    position: absolute;
-    left: 36%;
-    width: 28%;
-    height: 17%;
-    top: -27%;
-    background: var(--gold);
-    clip-path: polygon(
-        0 0,
-        100% 0,
-        100% 35%,
-        75% 35%,
-        75% 67%,
-        60% 67%,
-        60% 100%,
-        40% 100%,
-        40% 67%,
-        25% 67%,
-        25% 35%,
-        0 35%
-    );
-    animation: float 0.65s infinite alternate ease-in-out;
-}
-@keyframes float {
-    to {
-        transform: translateY(-35%);
-    }
-}
+
 .hp {
     display: flex;
     gap: 1px;
@@ -435,29 +308,12 @@ dialog {
     padding: 1px;
     border-radius: 1px;
 }
-.bot .hp {
-    position: absolute;
-    width: 78%;
-    height: 12%;
-    min-height: 5px;
-    left: 11%;
-    top: -4%;
-    z-index: 1;
-}
 .hp i {
     background: #3b4158;
     flex: 1;
 }
 .hp .full {
     background: var(--bar);
-}
-.bot b {
-    position: absolute;
-    right: 0;
-    top: 10%;
-    background: #b51844;
-    padding: 0 4px;
-    font-size: 14px;
 }
 .spent img,
 .dead {
@@ -466,62 +322,6 @@ dialog {
 }
 .dead img {
     opacity: 0.28;
-}
-#effects {
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    pointer-events: none;
-    overflow: clip;
-    overflow-clip-margin: 5px;
-}
-#effects span {
-    position: absolute;
-    display: grid;
-    place-items: center;
-    grid-template-columns: 100%;
-    width: calc(100% / var(--cols));
-    aspect-ratio: 1;
-    opacity: 0;
-}
-#effects img,
-#effects svg {
-    width: 100%;
-    height: 100%;
-}
-#effects svg {
-    filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 2px 0 #291a47);
-}
-#effects i {
-    width: 12%;
-    aspect-ratio: 1;
-    background: currentColor;
-    box-shadow: 0 0 4px;
-}
-#effects .bolt {
-    width: 85%;
-    height: 9%;
-    background: white;
-    box-shadow:
-        0 0 0 2px,
-        0 0 9px 3px;
-}
-#effects em {
-    font: clamp(12px, 3.6cqw, 21px) var(--pixel);
-    text-shadow:
-        -2px 0 #32162e,
-        2px 0 #32162e,
-        0 -2px #32162e,
-        0 2px #32162e,
-        0 4px #32162e;
-}
-#effects b {
-    padding: 3px 6px;
-    white-space: nowrap;
-    background: #10152df2;
-    border: 1px solid;
-    box-shadow: 0 2px #0c1025;
-    font: clamp(11px, 2.8cqw, 16px) var(--title);
 }
 .control {
     flex: 1;
@@ -1310,4 +1110,26 @@ form button:not(.close) {
     *::after {
         animation: none !important;
     }
+}
+/* Screen-reader mirror of the Phaser board: real buttons per cell. */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+/* Fallback when the canvas cannot start: the mirror becomes a plain grid. */
+#board-a11y:not(.visually-hidden) {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    gap: 2px;
+}
+#board-a11y:not(.visually-hidden) button {
+    min-height: 32px;
+    font-size: 11px;
 }
