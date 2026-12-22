@@ -31,14 +31,20 @@ jobs:
             contents: read
             packages: write
         runs-on: ubuntu-latest
+        # Мультиарх-сборка и публикация — только при push в main.
+        env:
+            PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         steps:
             - uses: actions/checkout@v7
 
+            # QEMU нужен только для кросс-сборки arm64 при публикации.
             - uses: docker/setup-qemu-action@v4
+              if: env.PUBLISH == 'true'
+
             - uses: docker/setup-buildx-action@v4
 
             - uses: docker/login-action@v4
-              if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+              if: env.PUBLISH == 'true'
               with:
                   registry: ghcr.io
                   username: ${{ github.actor }}
@@ -47,8 +53,8 @@ jobs:
             - uses: docker/build-push-action@v7
               with:
                   context: .
-                  push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-                  platforms: linux/amd64,linux/arm64
+                  push: ${{ env.PUBLISH == 'true' }}
+                  platforms: ${{ env.PUBLISH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
                   # GHCR требует имя репозитория в нижнем регистре, поэтому не ${{ github.repository }}
                   tags: |
                       ghcr.io/creepypoke/basic-tactics:latest
