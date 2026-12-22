@@ -1,32 +1,52 @@
-// Статика для production-сервера: кэш с хэшем в имени, no-cache для HTML,
-// заранее сжатые .gz/.br по Accept-Encoding. Dev-сервер (routes '/': home)
-// Bun обслуживает сам и эти заголовки не нужны.
-import { extname, join, normalize } from 'node:path';
+// Статика для сервера: кэш с хэшем в имени, no-cache для HTML,
+// заранее сжатые .gz/.br по Accept-Encoding. В dev-режиме dir='public'
+// (там нет .br/.gz и index.html — его отдаёт routes['/']).
+import { extname, join, normalize, resolve, sep } from 'node:path';
 
 const CACHEABLE = new Set(['.png', '.js', '.css', '.woff', '.woff2']);
 const IMMUTABLE = /-[A-Za-z0-9_-]{8,}\.\w{1,5}$/;
 
-export type StaticReply = Response | null;
+const notFound = () => new Response('Not found', { status: 404 });
 
-// Только безопасные пути: ни .., ни абсолютных, ни query-сегментов.
-function safePath(path: string) {
+// Только безопасные пути: выход за dir и .br/.gz по прямому URL отсечены.
+function safePath(path: string, dir: string) {
     const name = normalize(path);
-    if (!name.startsWith('/') || name.includes('..')) return null;
+    if (!name.startsWith('/')) return null;
+    if (/\.(br|gz)$/.test(name)) return null;
+    const base = resolve(dir);
+    const target = resolve(base, `.${name}`);
+    if (!target.startsWith(base + sep) && target !== base) return null;
     return name;
 }
 
-function withEncoding(file: import('bun').BunFile, headers: Headers, encoding: 'gzip' | 'br') {
-    headers.set('Content-Encoding', encoding);
-    headers.delete('Content-Length');
-    headers.set('Vary', 'Accept-Encoding');
-    return new Response(file.stream(), { status: 200, headers });
+// q=0 означает «не использовать»: учитываем качество, как в HTTP-спеке.
+function accepts(header: string, enc: string) {
+    return header.split(',').some(part => {
+        const [name, ...params] = part.trim().split(';');
+        if (name.trim() !== enc) return false;
+        const q = params.map(p => p.trim()).find(p => p.startsWith('q='));
+        return !q || Number(q.slice(2)) > 0;
+    });
 }
 
-export async function staticResponse(path: string, req: Request, dir = 'dist'): Promise<StaticReply> {
-    const name = safePath(path);
-    if (name === null) return new Response('Not found', { status: 404 });
+// Тип и длина — у исходного файла: стрим сжатого их не знает.
+function withEncoding(
+    source: import('bun').BunFile,
+    compressed: import('bun').BunFile,
+    headers: Headers,
+    encoding: 'gzip' | 'br'
+) {
+    headers.set('Content-Type', source.type);
+    headers.set('Content-Encoding', encoding);
+    headers.set('Vary', 'Accept-Encoding');
+    return new Response(compressed, { status: 200, headers });
+}
+
+export async function staticResponse(path: string, req: Request, dir = 'dist'): Promise<Response> {
+    const name = safePath(path, dir);
+    if (name === null) return notFound();
     const file = Bun.file(join(dir, name === '/' ? 'index.html' : name));
-    if (!(await file.exists())) return new Response('Not found', { status: 404 });
+    if (!(await file.exists())) return notFound();
 
     const ext = extname(name === '/' ? '/index.html' : name);
     const headers = new Headers();
@@ -41,11 +61,16 @@ export async function staticResponse(path: string, req: Request, dir = 'dist'): 
 
     const accept = req.headers.get('accept-encoding') ?? '';
     // Сжатый вариант существует только если он реально лежит рядом.
-    for (const encoding of ['br', 'gzip'] as const) {
-        if (encoding === 'br' ? !accept.includes('br') : !accept.includes('gzip')) continue;
-        const compressed = Bun.file(join(dir, `${name}${encoding === 'br' ? '.br' : '.gz'}`));
-        if (await compressed.exists()) return withEncoding(compressed, headers, encoding);
+    for (const [enc, suffix] of [
+        ['br', '.br'],
+        ['gzip', '.gz']
+    ] as const) {
+        if (!accepts(accept, enc)) continue;
+        const compressed = Bun.file(join(dir, `${name}${suffix}`));
+        if (await compressed.exists()) return withEncoding(file, compressed, headers, enc);
     }
 
+    // Vary и без сжатия: кэш-прокси не должен склеивать identity с br-версией.
+    headers.set('Vary', 'Accept-Encoding');
     return new Response(file, { status: 200, headers });
 }

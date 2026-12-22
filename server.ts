@@ -58,8 +58,7 @@ const server = Bun.serve<Client>({
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/healthz') return new Response('ok');
-        if (production) return (await staticResponse(path, req)) ?? new Response('Not found', { status: 404 });
-        return new Response('Not found', { status: 404 });
+        return staticResponse(path, req, production ? 'dist' : 'public');
     },
     websocket: {
         maxPayloadLength: 1024,

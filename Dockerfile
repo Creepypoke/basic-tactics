@@ -1,6 +1,5 @@
 FROM oven/bun:1-alpine AS build
 WORKDIR /app
-RUN apk add --no-cache brotli gzip
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 COPY . .

@@ -1,21 +1,23 @@
 // Precompresses dist/**/*.js and dist/**/*.css into .gz and .br siblings.
 // Run automatically after `bun run build`.
+/// <reference types="node" />
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { gzipSync } from 'bun';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 const dir = 'dist';
-const files = [...globSync(`${dir}/**/*.js`), ...globSync(`${dir}/**/*.css`)].filter(
-    (f: string) => !f.endsWith('.gz') && !f.endsWith('.br')
-);
+const files = [...globSync(`${dir}/**/*.js`), ...globSync(`${dir}/**/*.css`)];
 let total = 0;
 
-async function compressFile(p: string) {
+for (const p of files) {
     const data = readFileSync(p);
     const gz = gzipSync(data, { level: 9 });
-    // Brotli via zlib (sync, available at runtime even if not typed in 'bun')
-    const { brotliCompressSync } = await import('node:zlib');
-    const br = brotliCompressSync(data);
+    const br = brotliCompressSync(data, {
+        params: {
+            [constants.BROTLI_PARAM_QUALITY]: 11,
+            [constants.BROTLI_PARAM_SIZE_HINT]: data.length
+        }
+    });
     writeFileSync(`${p}.gz`, gz);
     writeFileSync(`${p}.br`, br);
     total += data.length;
@@ -23,6 +25,4 @@ async function compressFile(p: string) {
         `  ${basename(p)}: ${(data.length / 1024) | 0}K -> gz ${(gz.length / 1024) | 0}K, br ${(br.length / 1024) | 0}K`
     );
 }
-
-for (const p of files) await compressFile(p);
 console.log(`compressed ${files.length} file(s), ${(total / 1024) | 0}K total`);
