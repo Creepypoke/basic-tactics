@@ -34,7 +34,10 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
+            # QEMU нужен только для кросс-сборки arm64; на PR она не нужна.
             - uses: docker/setup-qemu-action@v4
+              if: github.ref == 'refs/heads/main'
+
             - uses: docker/setup-buildx-action@v4
 
             - uses: docker/login-action@v4
@@ -48,7 +51,7 @@ jobs:
               with:
                   context: .
                   push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-                  platforms: linux/amd64,linux/arm64
+                  platforms: ${{ github.ref == 'refs/heads/main' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
                   # GHCR требует имя репозитория в нижнем регистре, поэтому не ${{ github.repository }}
                   tags: |
                       ghcr.io/creepypoke/basic-tactics:latest
