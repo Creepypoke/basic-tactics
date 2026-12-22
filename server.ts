@@ -2,6 +2,7 @@ import type { ServerWebSocket } from 'bun';
 import home from './index.html';
 import { newBattle, play, type Battle } from './src/game/main';
 import { coordinate } from './src/game/map';
+import { staticResponse } from './src/static';
 
 type Client = { code: string; side: number };
 type Room = {
@@ -57,11 +58,7 @@ const server = Bun.serve<Client>({
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/healthz') return new Response('ok');
-        const name = path === '/' ? '/index.html' : path;
-        if (/^\/[\w.-]+\.(png|js|css|woff2?|html)$/.test(name)) {
-            const file = Bun.file((production ? 'dist' : 'public') + name);
-            return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
-        }
+        if (production) return (await staticResponse(path, req)) ?? new Response('Not found', { status: 404 });
         return new Response('Not found', { status: 404 });
     },
     websocket: {
