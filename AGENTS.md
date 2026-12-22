@@ -4,6 +4,20 @@
 
 Перед изменением механик прочитай [GDD](GDD.md) и [словарь](GLOSSARY.md). В спецификации указывай ID затронутых правил и [сценарии приёмки](docs/spec-driven.md). Обновляй документацию вместе с реализацией.
 
+## Agent skills
+
+### Issue tracker
+
+Задачи и спецификации ведутся в GitHub Issues репозитория через `gh` CLI. См. `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Пять канонических меток триажа: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. См. `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создаются лениво). См. `docs/agents/domain.md`.
+
 ## Рабочее окружение
 
 - **Bun** (проверено с 1.4.4) устанавливает зависимости по `bun.lock`, запускает сервер, сборку и тесты. Команды запускай из корня.
