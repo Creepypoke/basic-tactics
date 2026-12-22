@@ -1,0 +1,58 @@
+version: 2
+
+updates:
+    # Зависимости Bun: package.json + bun.lock
+    # Экосистема "bun" поддерживается Dependabot с bun >= v1.1.39
+    # (репозиторий использует text bun.lock, совместимо).
+    #
+    # ВАЖНО (dependabot-core#15848): образ обновлятора bun до certain
+    # версии пишет lockfile v1 поверх v2. Если после PR от Dependabot
+    # в bun.lock исчезнет "lockfileVersion": 2 — восстановите файл
+    # из main ветки (git checkout origin/main -- bun.lock).
+    - package-ecosystem: bun
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+          time: '06:00'
+          timezone: Europe/Moscow
+      open-pull-requests-limit: 5
+      commit-message:
+          prefix: deps
+      groups:
+          # minor/patch одного уровня — в один PR; major — отдельными,
+          # чтобы их можно было мерджить выборочно (см. dependabot-core#17013)
+          npm-minor-patch:
+              patterns: ['*']
+              update-types: [minor, patch]
+
+    # Версии Bun в Dockerfile (oven/bun) — это образы, не пакеты npm.
+    # Тег "1" плавающий, Dependabot его не трогает: для автообновления
+    # runtime Bun закрепите тег, например oven/bun:1.4.4-alpine.
+    - package-ecosystem: docker
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+          time: '06:00'
+          timezone: Europe/Moscow
+      open-pull-requests-limit: 3
+      commit-message:
+          prefix: deps
+
+    # GitHub Actions в .github/workflows (actions/checkout, docker/*,
+    # oven-sh/setup-bun). Отдельно: bun-version в setup-bun закреплён
+    # вручную (1.4.4) — синхронизируйте его с Dockerfile при обновлении.
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: weekly
+          day: monday
+          time: '06:00'
+          timezone: Europe/Moscow
+      open-pull-requests-limit: 5
+      commit-message:
+          prefix: ci
+      groups:
+          actions:
+              patterns: ['*']

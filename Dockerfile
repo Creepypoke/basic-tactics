@@ -1,11 +1,13 @@
-FROM oven/bun:1-alpine AS build
+# Тег закреплен по версии: Dependabot (package-ecosystem: docker) обновляет
+# его автоматически; плавающий тег "1" он не трогает.
+FROM oven/bun:1.4.4-alpine AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
 COPY . .
 RUN bun run build
 
-FROM oven/bun:1-alpine
+FROM oven/bun:1.4.4-alpine
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=build --chown=app:app /app/dist ./dist
