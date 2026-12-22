@@ -7,7 +7,7 @@
     "repository": "github:Creepypoke/basic-tactics",
     "scripts": {
         "dev": "bun --hot server.ts",
-        "build": "bun build ./index.html --outdir dist --minify --splitting && cp public/*.png dist/",
+        "build": "bun build ./index.html --outdir dist --minify --splitting && cp public/*.png dist/ && bun scripts/compress.ts",
         "start": "bun server.ts --production",
         "test": "bun test",
         "check": "tsc",
