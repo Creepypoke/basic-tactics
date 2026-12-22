@@ -37,7 +37,7 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            # QEMU нужен только для кросс-сборки arm64; на PR она не нужна.
+            # QEMU нужен только для кросс-сборки arm64 при публикации.
             - uses: docker/setup-qemu-action@v4
               if: env.PUBLISH == 'true'
 
