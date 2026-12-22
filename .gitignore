@@ -19,11 +19,8 @@ coverage/
 !.env.example
 *.local
 
-# Local agent installations
-/.agents/skills/
-/.claude/skills/
+# Local agent settings
 /.claude/settings.local.json
-/skills-lock.json
 
 # Editor directories and files
 .vscode/*
