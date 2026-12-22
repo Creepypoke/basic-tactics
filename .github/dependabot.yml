@@ -14,7 +14,7 @@ updates:
       schedule:
           interval: weekly
           day: monday
-          time: "06:00"
+          time: '06:00'
           timezone: Europe/Moscow
       open-pull-requests-limit: 5
       commit-message:
@@ -23,7 +23,7 @@ updates:
           # minor/patch одного уровня — в один PR; major — отдельными,
           # чтобы их можно было мерджить выборочно (см. dependabot-core#17013)
           npm-minor-patch:
-              patterns: ["*"]
+              patterns: ['*']
               update-types: [minor, patch]
 
     # Версии Bun в Dockerfile (oven/bun) — это образы, не пакеты npm.
@@ -34,7 +34,7 @@ updates:
       schedule:
           interval: weekly
           day: monday
-          time: "06:00"
+          time: '06:00'
           timezone: Europe/Moscow
       open-pull-requests-limit: 3
       commit-message:
@@ -48,11 +48,11 @@ updates:
       schedule:
           interval: weekly
           day: monday
-          time: "06:00"
+          time: '06:00'
           timezone: Europe/Moscow
       open-pull-requests-limit: 5
       commit-message:
           prefix: ci
       groups:
           actions:
-              patterns: ["*"]
+              patterns: ['*']
