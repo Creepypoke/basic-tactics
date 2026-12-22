@@ -8,15 +8,15 @@
 
 ### Issue tracker
 
-Задачи и спецификации ведутся в GitHub Issues репозитория через `gh` CLI. See `docs/agents/issue-tracker.md`.
+Задачи и спецификации ведутся в GitHub Issues репозитория через `gh` CLI. См. `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-Пять канонических меток триажа: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Пять канонических меток триажа: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. См. `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создаются лениво). See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создаются лениво). См. `docs/agents/domain.md`.
 
 ## Рабочее окружение
 
