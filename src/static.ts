@@ -29,7 +29,7 @@ function accepts(header: string, enc: string) {
     });
 }
 
-// Тип и длина — у исходного файла: стрим сжатого их не знает.
+// Тип берём у исходного файла: по .br/.gz его не определить.
 function withEncoding(
     source: import('bun').BunFile,
     compressed: import('bun').BunFile,
