@@ -73,6 +73,24 @@ async function rasterize(name: FxIcon) {
     return [name, img] as const;
 }
 
+class CanvasTerrainTile extends Phaser.GameObjects.Image {
+    renderCanvas(
+        renderer: Phaser.Renderer.Canvas.CanvasRenderer,
+        tile: CanvasTerrainTile,
+        camera: Phaser.Cameras.Scene2D.Camera
+    ) {
+        camera.addToRenderList(tile);
+        const roundPixels = camera.roundPixels;
+        // Canvas rounds sprites by padding their draw size, which would bleed into adjacent cells.
+        camera.roundPixels = false;
+        try {
+            renderer.batchSprite(tile, tile.frame, camera);
+        } finally {
+            camera.roundPixels = roundPixels;
+        }
+    }
+}
+
 class BattleScene extends Phaser.Scene {
     private views = new Map<number, UnitView>();
     /** Units with running tweens: sync() leaves them alone until the tween releases them. */
@@ -140,12 +158,39 @@ class BattleScene extends Phaser.Scene {
         if (map.tileWidth !== tiles.tileWidth || map.tileHeight !== tiles.tileHeight)
             map.setBaseTileSize(tiles.tileWidth, tiles.tileHeight);
         layer.setScale(S / tiles.tileWidth, S / tiles.tileHeight);
+        const canvasQuarterTurns = this.game.renderer.type === Phaser.CANVAS && tiles.tileWidth !== tiles.tileHeight;
         // Deterministic flips add variety to grass only; rocks and the beacon keep their orientation.
         layer.forEachTile(tile => {
-            if (this.arena.tiles[tile.y * this.arena.width + tile.x] !== 'grass') return;
-            const variant = (tile.x * 7 + tile.y * 3) % 8;
-            tile.flipX = variant % 2 === 1;
-            tile.flipY = variant % 4 >= 2;
+            if (this.arena.tiles[tile.y * this.arena.width + tile.x] === 'grass') {
+                const variant = (tile.x * 7 + tile.y * 3) % 8;
+                tile.flipX = variant % 2 === 1;
+                tile.flipY = variant % 4 >= 2;
+            }
+            if (!canvasQuarterTurns || tile.rotation % Math.PI === 0) return;
+
+            // Canvas tile layers scale after rotating. An Image scales the frame before rotating,
+            // matching the WebGL tile's size, flips and world-space offset.
+            const coords = tiles.getTileTextureCoordinates(tile.index);
+            if (!coords || !('x' in coords && 'y' in coords)) return;
+            const { x, y } = coords;
+            if (typeof x !== 'number' || typeof y !== 'number') return;
+            const texture = this.textures.get('terrain');
+            const frame = String(tile.index);
+            if (!texture.has(frame)) texture.add(frame, 0, x, y, tiles.tileWidth, tiles.tileHeight);
+            this.add.existing(
+                new CanvasTerrainTile(
+                    this,
+                    layer.x + tile.pixelX * layer.scaleX + S / 2 - tiles.tileOffset.x,
+                    layer.y + tile.pixelY * layer.scaleY + S / 2 - tiles.tileOffset.y,
+                    texture,
+                    frame
+                )
+                    .setDisplaySize(S, S)
+                    .setRotation(tile.rotation)
+                    .setFlip(tile.flipX, tile.flipY)
+                    .setAlpha(layer.alpha * tile.alpha)
+            );
+            tile.visible = false;
         });
     }
 
