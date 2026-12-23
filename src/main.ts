@@ -85,7 +85,7 @@ function header() {
         return;
     }
     $('header').innerHTML = `<div class="top">
-        <h1><img src="/swords.png" alt="">BASIC <span>TACTICS</span></h1>
+        <h1><img src="/swords.png" alt="" width="32" height="32">BASIC <span>TACTICS</span></h1>
         <button data-btn="network" class="network" aria-label="Сетевая игра">${icon('online')}
             ${online ? room || 'Связь…' : '<span>Играть онлайн</span><span class="short">Онлайн</span>'}</button>
         ${journalButton}
@@ -170,7 +170,7 @@ function hp(u: Unit) {
         (_, i) => `<i class="${i < u.hp ? 'full' : ''}"></i>`
     ).join('')}</span>`;
 }
-const sprite = (u: Unit) => `<img alt="" src="/${u.sprite}.png">`;
+const sprite = (u: Unit) => `<img alt="" src="/${u.sprite}.png" width="36" height="36">`;
 
 function drawField() {
     const arena = syncMirror();
@@ -207,7 +207,7 @@ function drawScore() {
         const squad = battle.units.filter(u => u.side === id);
         const placed = squad.filter(u => u.cell >= 0).length;
         const value = battle.round ? battle.score[id] : battle.ready[id] ? 'Готов' : `${placed}/${squad.length}`;
-        return `<div class="team team${id}"><img alt="" src="/crest${id}.png">
+        return `<div class="team team${id}"><img alt="" src="/crest${id}.png" width="24" height="24">
             ${squads[id].name}<strong>${value}</strong></div>`;
     }
     $('.score').classList.toggle('deploying', !battle.round);
