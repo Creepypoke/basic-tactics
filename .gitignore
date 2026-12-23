@@ -12,6 +12,8 @@ node_modules/
 dist/
 dist-ssr/
 coverage/
+lighthouse-report.html
+.lighthouse-runs/
 
 # Local configuration and credentials
 .env

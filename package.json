@@ -10,6 +10,9 @@
         "build": "bun build ./index.html --outdir dist --minify --splitting && cp public/*.png dist/ && bun scripts/compress.ts",
         "start": "bun server.ts --production",
         "test": "bun test",
+        "vitals": "bun scripts/vitals.ts",
+        "vitals:record": "bun scripts/vitals-gate.ts record",
+        "hooks:install": "bun scripts/install-hooks.ts",
         "check": "tsc",
         "lint": "oxlint --type-aware --type-check",
         "fmt": "oxfmt",
@@ -23,6 +26,7 @@
     },
     "devDependencies": {
         "@types/bun": "^1.5.0",
+        "lighthouse": "^13.9.1",
         "oxfmt": "0.83.0",
         "oxlint": "1.98.0",
         "oxlint-tsgolint": "7.1.2000",

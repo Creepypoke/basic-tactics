@@ -6,5 +6,12 @@
     "printWidth": 120,
     "arrowParens": "avoid",
     "trailingComma": "none",
-    "ignorePatterns": ["dist/**", "**/*.tmj", "src/game/squads.json", ".agents/skills/**", "skills-lock.json"]
+    "ignorePatterns": [
+        "dist/**",
+        "**/*.tmj",
+        "src/game/squads.json",
+        ".agents/skills/**",
+        "skills-lock.json",
+        "docs/lighthouse/reports/**"
+    ]
 }
