@@ -17,7 +17,7 @@ export type Arena = {
     readonly width: number;
     readonly height: number;
     readonly tiles: readonly ('grass' | 'rock' | 'water' | 'beacon')[];
-    readonly spawns: ReadonlyMap<string, number>;
+    readonly spawns: Readonly<Partial<Record<string, number>>>;
     readonly zones: readonly (readonly number[])[];
     readonly beacon: number;
 };
@@ -51,7 +51,7 @@ export function compileArena(map: TiledMap): Arena {
         return type;
     });
     if (tiles.filter(t => t === 'beacon').length !== 1) throw new Error('Expected exactly one beacon');
-    const spawns = new Map<string, number>();
+    const spawns: Record<string, number> = Object.create(null);
     for (const p of points) {
         const x = Math.floor(p.x / tilewidth),
             y = Math.floor(p.y / tileheight);
@@ -61,12 +61,12 @@ export function compileArena(map: TiledMap): Arena {
             x < 0 ||
             x >= width ||
             tiles[cell] !== 'grass' ||
-            spawns.has(p.name) ||
-            [...spawns.values()].includes(cell)
+            Object.hasOwn(spawns, p.name) ||
+            Object.values(spawns).includes(cell)
         ) {
             throw new Error(`Invalid spawn: ${p.name}`);
         }
-        spawns.set(p.name, cell);
+        spawns[p.name] = cell;
     }
     // Both sides get the same terrain after a half-turn, even on an asymmetric map.
     const zones: number[][] = [[], []];
@@ -78,7 +78,14 @@ export function compileArena(map: TiledMap): Arena {
             zones[1].push(opposite);
         }
     });
-    return { width, height, tiles, spawns, zones, beacon: tiles.indexOf('beacon') };
+    return Object.freeze({
+        width,
+        height,
+        tiles: Object.freeze(tiles),
+        spawns: Object.freeze(spawns),
+        zones: Object.freeze(zones.map(zone => Object.freeze(zone))),
+        beacon: tiles.indexOf('beacon')
+    });
 }
 
 export const coordinate = (arena: Arena, cell: number) =>

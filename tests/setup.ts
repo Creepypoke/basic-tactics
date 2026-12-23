@@ -5,9 +5,7 @@ import { getArena } from '../src/game/arenas';
 export function deployedBattle() {
     const state = newBattle();
     const arena = getArena(state.arenaId);
-    const positions = squads.flatMap((s, side) =>
-        s.units.map((_, i) => arena.spawns.get(`${side ? 'b' : 'a'}${i + 1}`))
-    );
+    const positions = squads.flatMap((s, side) => s.units.map((_, i) => arena.spawns[`${side ? 'b' : 'a'}${i + 1}`]));
     while (!state.round) {
         const unit = state.units.find(u => selectable(state, u));
         const ok = canReady(state)

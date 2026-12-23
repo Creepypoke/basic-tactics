@@ -41,7 +41,7 @@ type UnitView = {
 type Point = { x: number; y: number };
 type Range = { from: number; to: number };
 
-/** Tile size in world units (matches the Tiled map). */
+/** Tile size in world units for every arena. */
 const S = 32;
 /** Internal render scale: the canvas is drawn at 3x and downscaled by CSS, so text stays crisp. */
 const Z = 3;
@@ -134,8 +134,12 @@ class BattleScene extends Phaser.Scene {
         const map = this.make.tilemap({ key: 'arena' });
         const tiles = map.addTilesetImage('terrain', 'terrain');
         const layer = tiles && map.createLayer('ground', tiles);
-        if (!(layer instanceof Phaser.Tilemaps.TilemapLayer))
+        if (!tiles || !(layer instanceof Phaser.Tilemaps.TilemapLayer))
             throw new Error('Missing ground layer or terrain tileset');
+        // Phaser draws at the tileset's native size. Match the grid to it before scaling to world units.
+        if (map.tileWidth !== tiles.tileWidth || map.tileHeight !== tiles.tileHeight)
+            map.setBaseTileSize(tiles.tileWidth, tiles.tileHeight);
+        layer.setScale(S / tiles.tileWidth, S / tiles.tileHeight);
         // Deterministic flips add variety to grass only; rocks and the beacon keep their orientation.
         layer.forEachTile(tile => {
             if (this.arena.tiles[tile.y * this.arena.width + tile.x] !== 'grass') return;
@@ -171,9 +175,10 @@ class BattleScene extends Phaser.Scene {
 
     reset() {
         this.settleAll();
-        this.time.removeAllEvents();
-        this.tweens.killTweensOf(this.effects.list);
-        this.effects.removeAll(true);
+        this.time.clearPendingEvents().removeAllEvents();
+        const effects = this.effects.list.slice();
+        this.tweens.killTweensOf(effects);
+        for (const effect of effects) effect.destroy();
         this.focus(null);
     }
 

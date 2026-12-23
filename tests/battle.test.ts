@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { canReady, newBattle, occupant, play, selectable, targets, type Battle } from '../src/game/main';
-import { getArena } from '../src/game/arenas';
+import { getArena, getArenaMap, registerArena } from '../src/game/arenas';
 import { journalContent } from '../src/journal';
 import { deployedBattle } from './setup';
 
@@ -12,6 +12,21 @@ function skip(state: Battle) {
 test('a battle with an unknown arena fails explicitly when playing a deployment', () => {
     const state = { ...newBattle(), arenaId: 'missing-arena' };
     expect(() => play(state, { kind: 'deploy', id: 0, cell: 2 })).toThrow('Unknown arena: missing-arena');
+});
+
+test('attempts to edit a registered arena do not change deployment in an ongoing battle', () => {
+    const arenaId = 'deployment-regression';
+    registerArena(arenaId, getArenaMap('classic'));
+    const state = newBattle(arenaId);
+    const unit = state.units[0];
+    const arena = getArena(arenaId);
+
+    Reflect.set(arena.zones[0], 'length', 0);
+    Reflect.set(arena.zones, 0, []);
+    Reflect.set(arena, 'zones', [[], []]);
+
+    expect(targets(state, unit, 'deploy').size).toBe(20);
+    expect(play(state, { kind: 'deploy', id: unit.id, cell: 38 })).toBe(true);
 });
 
 test('deployment alternates, accepts only free paired cells and waits for both squads', () => {
