@@ -28,22 +28,22 @@ Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создают�
 
 ## Куда вносить изменения
 
-| Задача                                | Исходники и связанные проверки                                                   |
-| ------------------------------------- | -------------------------------------------------------------------------------- |
-| Ходы, допустимые клетки, счёт, победа | `src/game/main.ts`, `tests/battle.test.ts`                                       |
-| Параметры бойцов и эффекты            | `src/game/squads.json`, `src/game/skills.ts`, спрайты `public/*.png`             |
-| Карта и координаты                    | `src/game/arena.tmj`, `src/game/map.ts`, `public/terrain.png`                    |
-| Управление, HUD, звук и адаптивность  | `index.html`, `src/main.ts`, `src/style.css`, `src/icons.ts`                     |
-| Отрисовка поля и эффекты              | `src/scene.ts` (Phaser 4), карта `src/game/arena.tmj`                            |
-| Комнаты, реконнект                    | `server.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts` |
-| Запуск из Telegram                    | `src/telegram.ts`, `tests/telegram.test.ts`                                      |
-| WebMCP и браузерный API               | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README                        |
+| Задача                                | Исходники и связанные проверки                                                      |
+| ------------------------------------- | ----------------------------------------------------------------------------------- |
+| Ходы, допустимые клетки, счёт, победа | `src/game/main.ts`, `tests/battle.test.ts`                                          |
+| Параметры бойцов и эффекты            | `src/game/squads.json`, `src/game/skills.ts`, спрайты `public/*.png`                |
+| Карта и координаты                    | `src/game/arena.tmj`, `src/game/map.ts`, `src/game/arenas.ts`, `public/terrain.png` |
+| Управление, HUD, звук и адаптивность  | `index.html`, `src/main.ts`, `src/style.css`, `src/icons.ts`                        |
+| Отрисовка поля и эффекты              | `src/scene.ts` (Phaser 4), карта `src/game/arena.tmj`                               |
+| Комнаты, реконнект                    | `server.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts`    |
+| Запуск из Telegram                    | `src/telegram.ts`, `tests/telegram.test.ts`                                         |
+| WebMCP и браузерный API               | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README                           |
 
 ## Инварианты
 
 - Держи правила в `src/game/` без DOM и сети. `selectable()`, `targets()` и `play()` используют и клиент, и сервер. Не дублируй проверку легальности в интерфейсе или инструментах агента.
 - `play()` мутирует `Battle`. Для прогнозов передавай копию. Сохраняй `unit.id === индекс в units`: погибших не удаляй из массива. Сторона `0` и боец `0` валидны; сравнивай `winner` и `moved` с `null` явно.
-- В движке и WebSocket `cell` — индекс с нуля. В WebMCP и подписях — `столбец:строка` с единицы. Используй `board.width`, `coordinate()` и `board.beacon`, не зашивай размер текущей арены в логику.
+- В движке и WebSocket `cell` — индекс с нуля. В WebMCP и подписях — `столбец:строка` с единицы. Получай арену через `getArena(battle.arenaId)` и передавай её первым аргументом в `coordinate()` и другие функции клеток.
 - После `move` активен только `moved`. `attack`, `skill` и `end` завершают активацию. Навык меняет бойцов через `apply()`; урон проводи через `hit()`. Очки, перезарядку и очередь обрабатывает движок.
 - В сети источником состояния служит сервер. Отправляй команды через `act()`, применяй полученный снимок. Не выдавай агенту ключ `player`, содержимое `localStorage` или Telegram `initData`.
 - При изменении `Action` проверь движок, обработчики UI, `send()` и его подтверждение, сервер, схемы и результат WebMCP. При изменении правил обнови справку в игре, тексты `rules` в API, README и затронутые тесты.

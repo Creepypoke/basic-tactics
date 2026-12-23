@@ -1,13 +1,21 @@
+import { getArena } from './game/arenas';
 import { canReady, occupant, play, rounds, selectable, squads, targets, type Action } from './game/main';
-import { board, coordinate } from './game/map';
+import { coordinate, type Arena } from './game/map';
 import { skills } from './game/skills';
 import { turnStatus, type Session } from './online';
 
 type Dispatch = (action: Action) => Promise<boolean>;
-const coordinates = board.tiles.map((_, cell) => coordinate(cell));
 
 function snapshot(session: Session) {
     const { battle, side } = session;
+    const arena = getArena(battle.arenaId);
+    const position = (cell: number) => coordinate(arena, cell);
+    const rocks: string[] = [],
+        water: string[] = [];
+    arena.tiles.forEach((tile, cell) => {
+        if (tile === 'rock') rocks.push(position(cell));
+        if (tile === 'water') water.push(position(cell));
+    });
     const phase = turnStatus(session);
     const available = phase === 'ready' ? battle.units.filter(u => selectable(battle, u)) : [];
     return {
@@ -24,13 +32,13 @@ function snapshot(session: Session) {
         squads: squads.map((s, id) => ({ id, name: s.name, score: battle.score[id], ready: battle.ready[id] })),
         rules: 'First alternate deploying one unit to a legal deploy cell. When canReady, send {kind:"ready"} without id or cell. Both sides must confirm before round 1. Alternate one unit at a time, once per round. Optional move locks that unit. Attack, skill or end finishes its activation. +2 per kill and +2 for holding the beacon at round end. Highest score or elimination wins.',
         board: {
-            width: board.width,
-            height: board.height,
+            width: arena.width,
+            height: arena.height,
             coordinates: 'column:row from 1:1 top left',
-            beacon: coordinate(board.beacon),
-            heldBySide: occupant(battle, board.beacon)?.side ?? null,
-            rocks: coordinates.filter((_, i) => board.tiles[i] === 'rock'),
-            water: coordinates.filter((_, i) => board.tiles[i] === 'water')
+            beacon: position(arena.beacon),
+            heldBySide: occupant(battle, arena.beacon)?.side ?? null,
+            rocks,
+            water
         },
         units: battle.units.map(u => {
             const skill = skills[u.skill];
@@ -38,7 +46,7 @@ function snapshot(session: Session) {
                 id: u.id,
                 side: u.side,
                 name: u.name,
-                cell: u.hp && u.cell >= 0 ? coordinate(u.cell) : null,
+                cell: u.hp && u.cell >= 0 ? position(u.cell) : null,
                 hp: u.hp,
                 maxHp: u.maxHp,
                 spent: u.spent,
@@ -56,16 +64,16 @@ function snapshot(session: Session) {
         }),
         legal: available.map(u => ({
             id: u.id,
-            deploy: [...targets(battle, u, 'deploy')].map(coordinate),
-            move: [...targets(battle, u, 'move')].map(coordinate),
-            attack: [...targets(battle, u, 'attack')].map(coordinate),
-            skill: [...targets(battle, u, 'skill')].map(coordinate),
+            deploy: [...targets(battle, u, 'deploy')].map(position),
+            move: [...targets(battle, u, 'move')].map(position),
+            attack: [...targets(battle, u, 'attack')].map(position),
+            skill: [...targets(battle, u, 'skill')].map(position),
             end: battle.round > 0
         }))
     };
 }
 
-export function parseAction(input: unknown): Action | null {
+export function parseAction(arena: Arena, input: unknown): Action | null {
     if (!input || typeof input !== 'object' || Object.keys(input).some(k => !['id', 'kind', 'cell'].includes(k)))
         return null;
     const id = 'id' in input ? input.id : undefined;
@@ -75,8 +83,10 @@ export function parseAction(input: unknown): Action | null {
     if (typeof id !== 'number' || !Number.isInteger(id) || id < 0) return null;
     if (kind === 'end') return cell === undefined ? { id, kind } : null;
     if (kind !== 'deploy' && kind !== 'move' && kind !== 'attack' && kind !== 'skill') return null;
-    const index = typeof cell === 'string' ? coordinates.indexOf(cell) : -1;
-    return index < 0 ? null : { id, kind, cell: index };
+    if (typeof cell !== 'string' || !/^[1-9][0-9]*:[1-9][0-9]*$/.test(cell)) return null;
+    const [col, row] = cell.split(':').map(Number);
+    if (col > arena.width || row > arena.height) return null;
+    return { id, kind, cell: (row - 1) * arena.width + col - 1 };
 }
 
 export function createAPI(read: () => Session, dispatch: Dispatch) {
@@ -88,7 +98,7 @@ export function createAPI(read: () => Session, dispatch: Dispatch) {
         const fail = (error: string) => ({ ok: false, error, ...state() });
         const phase = turnStatus(session);
         if (phase !== 'ready') return fail(`Cannot act: ${phase}`);
-        const action = parseAction(input);
+        const action = parseAction(getArena(session.battle.arenaId), input);
         if (!action)
             return fail(
                 'Expected {id, kind, cell}. Use column:row, omit cell for end, omit both id and cell for ready.'

@@ -1,12 +1,12 @@
+import { getArena } from './game/arenas';
 import { squads, type Battle } from './game/main';
-import { board, coordinate } from './game/map';
+import { coordinate, type Arena } from './game/map';
 import { skills } from './game/skills';
 import { icon } from './icons';
 
-const position = (cell: number) => coordinate(cell) + (cell === board.beacon ? ' (маяк)' : '');
-const route = (from: number, to: number) => `${position(from)} → ${position(to)}`;
-
-function describe(entry: Exclude<Battle['log'][number], { kind: 'ready' }>, units: Battle['units']) {
+function describe(arena: Arena, entry: Exclude<Battle['log'][number], { kind: 'ready' }>, units: Battle['units']) {
+    const position = (cell: number) => coordinate(arena, cell) + (cell === arena.beacon ? ' (маяк)' : '');
+    const route = (from: number, to: number) => `${position(from)} → ${position(to)}`;
     switch (entry.kind) {
         case 'deploy':
             return `Высадка → ${position(entry.to)}`;
@@ -32,7 +32,8 @@ function describe(entry: Exclude<Battle['log'][number], { kind: 'ready' }>, unit
     return text;
 }
 
-export function journalContent({ units, log, round, winner, score }: Battle) {
+export function journalContent({ arenaId, units, log, round, winner, score }: Battle) {
+    const arena = getArena(arenaId);
     let html = '';
     for (let i = 0; i <= round; i++) {
         html += `<section><h3>${i ? `Раунд ${i}` : 'Высадка'}</h3>`;
@@ -45,7 +46,7 @@ export function journalContent({ units, log, round, winner, score }: Battle) {
             const u = units[entry.id];
             html += `<div class="record team${u.side} ${entry.kind}">
                 ${icon(entry.kind)}<div><div class="actor">${u.name}<span>${squads[u.side].name}</span></div>
-                ${describe(entry, units)}</div></div>`;
+                ${describe(arena, entry, units)}</div></div>`;
         }
         html += '</section>';
     }

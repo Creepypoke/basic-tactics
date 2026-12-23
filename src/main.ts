@@ -3,6 +3,7 @@ import '@fontsource/russo-one/cyrillic-400.css';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource-variable/golos-text';
 import './style.css';
+import { getArena } from './game/arenas';
 import {
     canReady,
     newBattle,
@@ -16,7 +17,7 @@ import {
     type Mode,
     type Unit
 } from './game/main';
-import { board, coordinate, passable } from './game/map';
+import { coordinate, passable } from './game/map';
 import { skills } from './game/skills';
 import type { BoardView } from './scene';
 import { icon } from './icons';
@@ -117,35 +118,45 @@ wide.addEventListener('change', () => {
     openJournal();
 });
 
-field.style.setProperty('--cols', String(board.width));
-a11y.style.setProperty('--cols', String(board.width));
-field.style.aspectRatio = `${board.width}/${board.height}`;
-
-// The Phaser canvas (loaded lazily: the engine is ~1.6 MB) draws the field;
-// a visually hidden mirror of real buttons keeps keyboard and screen-reader
-// play intact and shows its focus on the canvas.
+// The Phaser canvas draws the field. Its hidden DOM mirror supports keyboard and screen-reader play.
 let boardView: BoardView | undefined;
-const a11yCells = board.tiles.map((_, cell) => {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.addEventListener('click', () => void tap(cell));
-    el.addEventListener('focus', () => boardView?.focus(cell));
-    el.addEventListener('blur', () => boardView?.focus(null));
-    a11y.append(el);
-    return el;
-});
+let mirrorArenaId: string | undefined;
+let a11yCells: HTMLButtonElement[] = [];
+
+function syncMirror() {
+    const { arenaId } = battle;
+    const arena = getArena(arenaId);
+    if (mirrorArenaId !== arenaId) {
+        field.style.setProperty('--cols', String(arena.width));
+        a11y.style.setProperty('--cols', String(arena.width));
+        field.style.aspectRatio = `${arena.width}/${arena.height}`;
+        a11yCells = arena.tiles.map((_, cell) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.addEventListener('click', () => void tap(cell));
+            button.addEventListener('focus', () => boardView?.focus(cell));
+            button.addEventListener('blur', () => boardView?.focus(null));
+            return button;
+        });
+        a11y.replaceChildren(...a11yCells);
+        mirrorArenaId = arenaId;
+    }
+    return arena;
+}
+
 function boardState() {
     return { battle, active, legal: targets(battle, active, mode), mode, canAct: canPlay() };
 }
 async function mountBoard() {
     try {
         const { createBoard } = await import('./scene');
-        boardView = await createBoard(field, {
+        const view = await createBoard(field, battle.arenaId, {
             onCell: cell => void tap(cell),
             reduced: () => reducedMotion.matches,
             beep
         });
-        boardView.sync(boardState());
+        view.sync(boardState());
+        boardView = view;
         field.classList.add('ready');
     } catch (error) {
         console.error('Board renderer failed; the accessible cell list stays available', error);
@@ -162,6 +173,7 @@ function hp(u: Unit) {
 const sprite = (u: Unit) => `<img alt="" src="/${u.sprite}.png">`;
 
 function drawField() {
+    const arena = syncMirror();
     const legal = targets(battle, active, mode);
     const action = {
         deploy: `высадить: ${active.name}`,
@@ -174,11 +186,11 @@ function drawField() {
     a11yCells.forEach((el, cell) => {
         const u = occupant(battle, cell);
         const target = legal.has(cell) && canPlay();
-        const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[board.tiles[cell]];
-        const zone = battle.round === 0 ? board.zones.findIndex(zoneCells => zoneCells.includes(cell)) : -1;
+        const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[arena.tiles[cell]];
+        const zone = battle.round === 0 ? arena.zones.findIndex(zoneCells => zoneCells.includes(cell)) : -1;
         el.setAttribute(
             'aria-label',
-            `${terrain} ${coordinate(cell)}` +
+            `${terrain} ${coordinate(arena, cell)}` +
                 (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
                 (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') +
                 (target ? `, ${action}` : '') +
@@ -213,7 +225,7 @@ function drawPanel() {
     const u = active,
         team = battle.units.filter(t => t.side === battle.turn);
     const skill = skills[u.skill];
-    const owner = occupant(battle, board.beacon);
+    const owner = occupant(battle, getArena(battle.arenaId).beacon);
     const moves = battle.moved === null;
     const ready = skill && u.readyAt <= battle.round;
     const over = battle.winner !== null;
@@ -330,8 +342,9 @@ function tap(cell: number) {
                   ? 'Нажмите «Готов»'
                   : 'Выберите свободную клетку своей зоны'
         );
-    if (cell === board.beacon) return toast('Займите маяк до конца раунда: +2 очка');
-    if (!passable(cell)) return toast('Непроходимая клетка');
+    const arena = getArena(battle.arenaId);
+    if (cell === arena.beacon) return toast('Займите маяк до конца раунда: +2 очка');
+    if (!passable(arena, cell)) return toast('Непроходимая клетка');
     toast(
         !canPlay()
             ? 'Дождитесь своего хода'
@@ -351,6 +364,7 @@ async function act(action: Action) {
 }
 
 function refresh(before?: typeof battle) {
+    if (!before) boardView?.reset();
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
     mode = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
     render();

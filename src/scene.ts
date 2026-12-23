@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
-import arena from './game/arena.tmj' with { type: 'json' };
+import { getArena, getArenaMap } from './game/arenas';
 import { squads, type Battle, type Mode, type Unit } from './game/main';
-import { board, distance } from './game/map';
+import { distance, type Arena } from './game/map';
 import { skills } from './game/skills';
 import { icon } from './icons';
 
@@ -25,6 +25,7 @@ export type BoardState = { battle: Battle; active: Unit; legal: Set<number>; mod
 export type BoardView = {
     sync: (state: BoardState) => void;
     animate: (entry: Entry, before: Battle) => void;
+    reset: () => void;
     /** Draws the keyboard focus frame for the a11y mirror; null hides it. */
     focus: (cell: number | null) => void;
 };
@@ -60,9 +61,6 @@ const skillColor: Record<string, number> = {
 const fxIcons = ['burst', 'ring', 'lock', 'slash', 'heart', 'plus', 'end'] as const;
 type FxIcon = (typeof fxIcons)[number];
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
-const col = (cell: number) => cell % board.width;
-const row = (cell: number) => Math.floor(cell / board.width);
-const center = (cell: number): Point => ({ x: col(cell) * S + S / 2, y: row(cell) * S + S / 2 });
 
 /** Rasterises the pixel icons from src/icons.ts into white images that Phaser can tint. */
 async function rasterize(name: FxIcon) {
@@ -85,9 +83,12 @@ class BattleScene extends Phaser.Scene {
     private hint!: Phaser.GameObjects.Graphics;
     private danger!: Phaser.GameObjects.Graphics;
     private selected!: Phaser.GameObjects.Graphics;
+    private effects!: Phaser.GameObjects.Layer;
     private focusFrame!: Phaser.GameObjects.Graphics;
 
     constructor(
+        private arenaId: string,
+        private arena: Arena,
         private hooks: BoardHooks,
         private icons: (readonly [FxIcon, HTMLImageElement])[],
         private ready: () => void
@@ -97,7 +98,7 @@ class BattleScene extends Phaser.Scene {
 
     preload() {
         // The same Tiled map the rules load: one source of truth for terrain.
-        this.load.tilemapTiledJSON('arena', structuredClone(arena));
+        this.load.tilemapTiledJSON('arena', getArenaMap(this.arenaId));
         this.load.image('terrain', '/terrain.png');
         for (const squad of squads) for (const u of squad.units) this.load.image(u.sprite, `/${u.sprite}.png`);
     }
@@ -105,11 +106,12 @@ class BattleScene extends Phaser.Scene {
     create() {
         for (const [name, img] of this.icons) this.textures.addImage(`fx-${name}`, img);
         this.buildMap();
-        this.cameras.main.setZoom(Z).centerOn((board.width * S) / 2, (board.height * S) / 2);
+        this.cameras.main.setZoom(Z).centerOn((this.arena.width * S) / 2, (this.arena.height * S) / 2);
         this.zone = this.add.graphics().setDepth(2);
         this.hint = this.add.graphics().setDepth(3);
         this.danger = this.add.graphics().setDepth(3);
         this.selected = this.add.graphics().setDepth(4);
+        this.effects = this.add.layer().setDepth(20);
         this.focusFrame = this.add.graphics().setDepth(40);
         if (!this.hooks.reduced())
             this.tweens.add({ targets: this.danger, alpha: 0.55, duration: 500, yoyo: true, repeat: -1 });
@@ -120,9 +122,10 @@ class BattleScene extends Phaser.Scene {
         canvas.addEventListener('click', event => {
             const rect = canvas.getBoundingClientRect();
             if (!rect.width || !rect.height) return;
-            const x = Math.floor(((event.clientX - rect.left) / rect.width) * board.width),
-                y = Math.floor(((event.clientY - rect.top) / rect.height) * board.height);
-            if (x >= 0 && y >= 0 && x < board.width && y < board.height) this.hooks.onCell(y * board.width + x);
+            const x = Math.floor(((event.clientX - rect.left) / rect.width) * this.arena.width),
+                y = Math.floor(((event.clientY - rect.top) / rect.height) * this.arena.height);
+            if (x >= 0 && y >= 0 && x < this.arena.width && y < this.arena.height)
+                this.hooks.onCell(y * this.arena.width + x);
         });
         this.ready();
     }
@@ -135,7 +138,7 @@ class BattleScene extends Phaser.Scene {
             throw new Error('Missing ground layer or terrain tileset');
         // Deterministic flips add variety to grass only; rocks and the beacon keep their orientation.
         layer.forEachTile(tile => {
-            if (board.tiles[tile.y * board.width + tile.x] !== 'grass') return;
+            if (this.arena.tiles[tile.y * this.arena.width + tile.x] !== 'grass') return;
             const variant = (tile.x * 7 + tile.y * 3) % 8;
             tile.flipX = variant % 2 === 1;
             tile.flipY = variant % 4 >= 2;
@@ -144,7 +147,17 @@ class BattleScene extends Phaser.Scene {
 
     // ---------- state -> pixels ----------
 
+    private center(cell: number): Point {
+        return { x: (cell % this.arena.width) * S + S / 2, y: this.row(cell) * S + S / 2 };
+    }
+
+    private row(cell: number) {
+        return Math.floor(cell / this.arena.width);
+    }
+
     sync(state: BoardState) {
+        if (state.battle.arenaId !== this.arenaId)
+            throw new Error(`Board renderer cannot switch arenas: ${this.arenaId} → ${state.battle.arenaId}`);
         const fresh = state.battle !== this.seen.battle || state.battle.log.length !== this.seen.log;
         // A new snapshot wins over any animation still running for the previous one.
         if (fresh) this.settleAll();
@@ -156,11 +169,19 @@ class BattleScene extends Phaser.Scene {
         this.drawHints();
     }
 
+    reset() {
+        this.settleAll();
+        this.time.removeAllEvents();
+        this.tweens.killTweensOf(this.effects.list);
+        this.effects.removeAll(true);
+        this.focus(null);
+    }
+
     focus(cell: number | null) {
         const g = this.focusFrame;
         g.clear();
         if (cell === null) return;
-        const { x, y } = center(cell);
+        const { x, y } = this.center(cell);
         g.lineStyle(3, 0x11192d, 1).strokeRect(x - S / 2 + 1.5, y - S / 2 + 1.5, S - 3, S - 3);
         g.lineStyle(1.5, 0xffffff, 1).strokeRect(x - S / 2 + 1.5, y - S / 2 + 1.5, S - 3, S - 3);
     }
@@ -216,10 +237,10 @@ class BattleScene extends Phaser.Scene {
             v.body.setVisible(false);
             return;
         }
-        const { x, y } = center(u.cell);
+        const { x, y } = this.center(u.cell);
         v.body
             .setPosition(x, y)
-            .setDepth(10 + row(u.cell) / 100)
+            .setDepth(10 + this.row(u.cell) / 100)
             .setScale(1)
             .setAlpha(u.spent && battle.round ? 0.55 : 1)
             .setVisible(true);
@@ -245,9 +266,9 @@ class BattleScene extends Phaser.Scene {
         const g = this.zone;
         g.clear();
         if (!this.state || this.state.battle.round !== 0) return;
-        board.zones.forEach((cells, side) => {
+        this.arena.zones.forEach((cells, side) => {
             for (const cell of cells) {
-                const { x, y } = center(cell);
+                const { x, y } = this.center(cell);
                 g.fillStyle(zoneColor[side], 0.22).fillRect(x - S / 2, y - S / 2, S, S);
                 g.lineStyle(1, zoneColor[side], 0.65).strokeRect(x - 15.5, y - 15.5, 31, 31);
             }
@@ -259,7 +280,7 @@ class BattleScene extends Phaser.Scene {
         g.clear();
         const s = this.state;
         if (!s || !s.battle.round || s.battle.winner !== null || s.active.hp <= 0 || s.active.cell < 0) return;
-        const { x, y } = center(s.active.cell);
+        const { x, y } = this.center(s.active.cell);
         g.fillStyle(0x0b5678, 0.5).fillRect(x - S / 2, y - S / 2, S, S);
         g.lineStyle(2, 0xffef88, 1).strokeRect(x - 15, y - 15, 30, 30);
     }
@@ -273,7 +294,7 @@ class BattleScene extends Phaser.Scene {
         const s = this.state;
         if (!s?.canAct) return;
         for (const cell of s.legal) {
-            const { x, y } = center(cell);
+            const { x, y } = this.center(cell);
             const left = x - S / 2,
                 top = y - S / 2;
             if (s.mode === 'deploy') {
@@ -283,7 +304,7 @@ class BattleScene extends Phaser.Scene {
                 g.fillStyle(color, 1).fillCircle(x, y, 3.8);
                 g.fillStyle(0xffffff, 1).fillCircle(x, y, 2.2);
             } else if (s.mode === 'move') {
-                if (cell === board.beacon) {
+                if (cell === this.arena.beacon) {
                     g.lineStyle(3, 0xa0f4ff, 1).strokeRect(left + 1.5, top + 1.5, S - 3, S - 3);
                     continue;
                 }
@@ -310,7 +331,7 @@ class BattleScene extends Phaser.Scene {
         if (entry.kind === 'move') return this.slide(entry.id, entry.from, entry.to, 0);
         if (entry.kind === 'deploy') {
             const v = this.view(before.units[entry.id]);
-            const { x, y } = center(entry.to);
+            const { x, y } = this.center(entry.to);
             this.hold(entry.id);
             v.body.setPosition(x, y - 14).setAlpha(0);
             this.tweens.add({
@@ -338,8 +359,8 @@ class BattleScene extends Phaser.Scene {
     private slide(id: number, from: number, to: number, delay: number) {
         if (from === to || !this.state) return;
         const v = this.view(this.state.battle.units[id]);
-        const a = center(from),
-            b = center(to);
+        const a = this.center(from),
+            b = this.center(to);
         this.hold(id);
         v.body.setPosition(a.x, a.y);
         this.tweens.add({
@@ -358,10 +379,10 @@ class BattleScene extends Phaser.Scene {
             target = before.units[entry.target];
         const skill = entry.kind === 'skill' ? actor.skill : 'attack';
         const tint = skillColor[skill] ?? 0xd88aff;
-        const range = distance(actor.cell, target.cell);
+        const range = distance(this.arena, actor.cell, target.cell);
         const impact = 110 + range * 28;
-        const from = center(actor.cell),
-            to = center(target.cell);
+        const from = this.center(actor.cell),
+            to = this.center(target.cell);
         if (skill !== 'attack') this.label(actor.cell, target.cell, skills[skill].name, tint);
         if (skill !== 'swap') {
             // Melee lunges into the target; ranged units recoil and fire a projectile.
@@ -423,6 +444,7 @@ class BattleScene extends Phaser.Scene {
         const shot = pull
             ? this.icon('end', a, tint)
             : this.add.rectangle(a.x, a.y, S * 0.85, S * 0.09, 0xffffff).setStrokeStyle(2, tint);
+        this.effects.add(shot);
         const base = shot.scale;
         shot.setRotation(Math.atan2(b.y - a.y, b.x - a.x))
             .setDepth(22)
@@ -440,7 +462,7 @@ class BattleScene extends Phaser.Scene {
 
     private swapIn(id: number, cell: number) {
         const v = this.view(this.state!.battle.units[id]);
-        this.fx('ring', center(cell), skillColor.swap, { scale: { from: 0.2, to: 1.2 }, fade: true }, 460, 0);
+        this.fx('ring', this.center(cell), skillColor.swap, { scale: { from: 0.2, to: 1.2 }, fade: true }, 460, 0);
         this.hold(id);
         v.sprite.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff).setScale(0, 1.4);
         this.tweens.add({
@@ -471,8 +493,8 @@ class BattleScene extends Phaser.Scene {
 
     private die(id: number, from: number, to: number, delay: number) {
         const v = this.view(this.state!.battle.units[id]);
-        const a = center(from),
-            b = center(to);
+        const a = this.center(from),
+            b = this.center(to);
         this.hold(id);
         v.body.setPosition(a.x, a.y).setAlpha(1).setScale(1).setVisible(true);
         this.tweens.add({
@@ -491,7 +513,7 @@ class BattleScene extends Phaser.Scene {
 
     private burst(cell: number, color: number, delay: number, destroyed: boolean) {
         const size = destroyed ? 1.65 : 1;
-        const c = center(cell);
+        const c = this.center(cell);
         this.fx('burst', c, color, { scale: { from: 0.35, to: 1.3 * size }, fade: true }, 250, delay);
         for (let i = 0; i < 8; i++) {
             const angle = (i * Math.PI) / 4;
@@ -501,6 +523,7 @@ class BattleScene extends Phaser.Scene {
                 .setDepth(23)
                 .setScale(1.4)
                 .setVisible(false);
+            this.effects.add(bit);
             this.tweens.add({
                 targets: bit,
                 x: c.x + Math.cos(angle) * radius,
@@ -517,7 +540,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     private heal(cell: number, delay: number) {
-        const c = center(cell);
+        const c = this.center(cell);
         [-0.26, 0.22, 0].forEach((shift, i) =>
             this.fx(
                 'plus',
@@ -531,9 +554,11 @@ class BattleScene extends Phaser.Scene {
     }
 
     private label(cell: number, target: number, text: string, color: number) {
-        const dx = col(cell) === 0 ? 0.8 : col(cell) === board.width - 1 ? -0.8 : 0;
-        const below = row(cell) === 0 || (row(cell) < board.height - 1 && row(target) <= row(cell));
-        const c = center(cell);
+        const col = cell % this.arena.width;
+        const dx = col === 0 ? 0.8 : col === this.arena.width - 1 ? -0.8 : 0;
+        const below =
+            this.row(cell) === 0 || (this.row(cell) < this.arena.height - 1 && this.row(target) <= this.row(cell));
+        const c = this.center(cell);
         const tag = this.add
             .text(c.x + dx * S, c.y + (below ? 0.84 : -0.84) * S, text, {
                 fontFamily: 'Russo One, sans-serif',
@@ -545,11 +570,12 @@ class BattleScene extends Phaser.Scene {
             })
             .setOrigin(0.5)
             .setDepth(30);
+        this.effects.add(tag);
         this.tweens.add({ targets: tag, alpha: 0, delay: 680, duration: 220, onComplete: () => tag.destroy() });
     }
 
     private floatText(cell: number, delta: number, delay: number, still: boolean, color?: string) {
-        const c = center(cell);
+        const c = this.center(cell);
         const text = this.add
             .text(c.x, c.y, `${delta > 0 ? '+' : ''}${delta}`, {
                 fontFamily: '"Press Start 2P", monospace',
@@ -562,11 +588,12 @@ class BattleScene extends Phaser.Scene {
             .setOrigin(0.5)
             .setDepth(31)
             .setVisible(still);
+        this.effects.add(text);
         if (still) {
             this.time.delayedCall(880, () => text.destroy());
             return;
         }
-        const rise = row(cell) ? -0.8 * S : 0.7 * S;
+        const rise = this.row(cell) ? -0.8 * S : 0.7 * S;
         this.tweens.add({
             targets: text,
             y: c.y + rise,
@@ -597,6 +624,7 @@ class BattleScene extends Phaser.Scene {
         delay: number
     ) {
         const img = this.icon(name, at, tint).setVisible(false);
+        this.effects.add(img);
         const base = img.scaleY;
         const sx = opts.flip ? -base : base;
         img.setScale(sx * opts.scale.from, base * opts.scale.from);
@@ -616,12 +644,13 @@ class BattleScene extends Phaser.Scene {
 }
 
 /** Boots Phaser inside `parent` and resolves once the scene can draw. */
-export async function createBoard(parent: HTMLElement, hooks: BoardHooks): Promise<BoardView> {
+export async function createBoard(parent: HTMLElement, arenaId: string, hooks: BoardHooks): Promise<BoardView> {
+    const arena = getArena(arenaId);
     const icons = (await Promise.allSettled(fxIcons.map(rasterize)))
         .filter(r => r.status === 'fulfilled')
         .map(r => r.value);
     return new Promise((resolve, reject) => {
-        const scene = new BattleScene(hooks, icons, () => resolve(scene));
+        const scene = new BattleScene(arenaId, arena, hooks, icons, () => resolve(scene));
         try {
             const game = new Phaser.Game({
                 // AUTO falls back to Canvas where WebGL is unavailable (old WebViews, headless agents).
@@ -635,8 +664,8 @@ export async function createBoard(parent: HTMLElement, hooks: BoardHooks): Promi
                 scale: {
                     mode: Phaser.Scale.FIT,
                     autoCenter: Phaser.Scale.CENTER_BOTH,
-                    width: board.width * S * Z,
-                    height: board.height * S * Z
+                    width: arena.width * S * Z,
+                    height: arena.height * S * Z
                 },
                 scene: [scene]
             });

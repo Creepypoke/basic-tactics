@@ -1,11 +1,12 @@
 import { canReady, newBattle, play, selectable, squads } from '../src/game/main';
-import { board } from '../src/game/map';
+import { getArena } from '../src/game/arenas';
 
 // Keep combat scenarios on the reference formation from Tiled.
 export function deployedBattle() {
     const state = newBattle();
+    const arena = getArena(state.arenaId);
     const positions = squads.flatMap((s, side) =>
-        s.units.map((_, i) => board.spawns.get(`${side ? 'b' : 'a'}${i + 1}`))
+        s.units.map((_, i) => arena.spawns.get(`${side ? 'b' : 'a'}${i + 1}`))
     );
     while (!state.round) {
         const unit = state.units.find(u => selectable(state, u));

@@ -1,5 +1,3 @@
-import arena from './arena.tmj' with { type: 'json' };
-
 export type TiledMap = {
     orientation: string;
     infinite: boolean;
@@ -15,7 +13,16 @@ export type TiledMap = {
     }[];
 };
 
-export function loadMap(map: TiledMap) {
+export type Arena = {
+    readonly width: number;
+    readonly height: number;
+    readonly tiles: readonly ('grass' | 'rock' | 'water' | 'beacon')[];
+    readonly spawns: ReadonlyMap<string, number>;
+    readonly zones: readonly (readonly number[])[];
+    readonly beacon: number;
+};
+
+export function compileArena(map: TiledMap): Arena {
     const { width, height, tilewidth, tileheight } = map;
     const data = map.layers.find(l => l.name === 'ground')?.data;
     const points = map.layers.find(l => l.name === 'spawns')?.objects;
@@ -74,12 +81,14 @@ export function loadMap(map: TiledMap) {
     return { width, height, tiles, spawns, zones, beacon: tiles.indexOf('beacon') };
 }
 
-export const board = loadMap(arena);
-export const coordinate = (cell: number) => `${(cell % board.width) + 1}:${Math.floor(cell / board.width) + 1}`;
-export function distance(a: number, b: number) {
-    const w = board.width;
+export const coordinate = (arena: Arena, cell: number) =>
+    `${(cell % arena.width) + 1}:${Math.floor(cell / arena.width) + 1}`;
+export function distance(arena: Arena, a: number, b: number) {
+    const w = arena.width;
     return Math.abs((a % w) - (b % w)) + Math.abs(Math.floor(a / w) - Math.floor(b / w));
 }
-export const adjacent = (cell: number) =>
-    [cell - 1, cell + 1, cell - board.width, cell + board.width].filter(n => board.tiles[n] && distance(cell, n) === 1);
-export const passable = (cell: number) => board.tiles[cell] === 'grass' || board.tiles[cell] === 'beacon';
+export const adjacent = (arena: Arena, cell: number) =>
+    [cell - 1, cell + 1, cell - arena.width, cell + arena.width].filter(
+        n => arena.tiles[n] && distance(arena, cell, n) === 1
+    );
+export const passable = (arena: Arena, cell: number) => arena.tiles[cell] === 'grass' || arena.tiles[cell] === 'beacon';
