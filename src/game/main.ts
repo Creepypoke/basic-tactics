@@ -1,5 +1,6 @@
 import squads from './squads.json';
-import { adjacent, board, distance, passable } from './map';
+import { defaultArenaId, getArena } from './arenas';
+import { adjacent, distance, passable } from './map';
 import { hit, skills } from './skills';
 
 export { squads };
@@ -25,6 +26,7 @@ type UnitEntry = { round: number; id: number } & (
 );
 type LogEntry = UnitEntry | { round: 0; kind: 'ready'; side: number };
 export type Battle = {
+    readonly arenaId: string;
     units: Unit[];
     log: LogEntry[];
     ready: boolean[];
@@ -35,12 +37,13 @@ export type Battle = {
     winner: number | 'draw' | null;
 };
 
-export function newBattle(): Battle {
+export function newBattle(arenaId = defaultArenaId): Battle {
+    const arena = getArena(arenaId);
     const units: Unit[] = [];
     if (squads.length !== 2) throw new Error('Expected two squads');
     squads.forEach((squad, side) => {
         if (!squad.units.length || squad.units.length > 4) throw new Error('Expected 1–4 units');
-        if (board.zones[side].length < squad.units.length) throw new Error('Not enough deployment cells');
+        if (arena.zones[side].length < squad.units.length) throw new Error('Not enough deployment cells');
         squad.units.forEach(unit => {
             if (
                 !Object.hasOwn(skills, unit.skill) ||
@@ -60,7 +63,17 @@ export function newBattle(): Battle {
             });
         });
     });
-    return { units, log: [], ready: [false, false], round: 0, turn: 0, moved: null, score: [0, 0], winner: null };
+    return {
+        arenaId,
+        units,
+        log: [],
+        ready: [false, false],
+        round: 0,
+        turn: 0,
+        moved: null,
+        score: [0, 0],
+        winner: null
+    };
 }
 
 export const occupant = (state: Battle, cell: number) => state.units.find(u => u.hp && u.cell >= 0 && u.cell === cell);
@@ -76,11 +89,12 @@ export const selectable = (state: Battle, u: Unit) =>
 
 // Movement follows open tiles. Attacks follow a ray; skills use Manhattan distance.
 export function targets(state: Battle, u: Unit, mode: Mode) {
+    const arena = getArena(state.arenaId);
     const cells = new Set<number>();
     if (!selectable(state, u)) return cells;
     if (state.round === 0) {
         if (mode === 'deploy')
-            for (const cell of board.zones[u.side]) {
+            for (const cell of arena.zones[u.side]) {
                 if (!occupant(state, cell)) cells.add(cell);
             }
         return cells;
@@ -91,8 +105,8 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
         for (let step = 0; step < u.move; step++) {
             const next: number[] = [];
             for (const cell of edge)
-                for (const n of adjacent(cell)) {
-                    if (!cells.has(n) && passable(n) && !occupant(state, n)) {
+                for (const n of adjacent(arena, cell)) {
+                    if (!cells.has(n) && passable(arena, n) && !occupant(state, n)) {
                         cells.add(n);
                         next.push(n);
                     }
@@ -100,11 +114,12 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
             edge = next;
         }
     } else if (mode === 'attack') {
-        for (const n of adjacent(u.cell)) {
+        for (const n of adjacent(arena, u.cell)) {
             const delta = n - u.cell;
             for (let i = 1; i <= u.range; i++) {
                 const cell = u.cell + delta * i;
-                if (!board.tiles[cell] || board.tiles[cell] === 'rock' || distance(cell - delta, cell) !== 1) break;
+                if (!arena.tiles[cell] || arena.tiles[cell] === 'rock' || distance(arena, cell - delta, cell) !== 1)
+                    break;
                 const target = occupant(state, cell);
                 if (target) {
                     if (target.side !== u.side) cells.add(cell);
@@ -115,14 +130,16 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
     } else if (mode === 'skill' && u.readyAt <= state.round) {
         const skill = skills[u.skill];
         for (const t of state.units) {
-            if (!t.hp || (t.side === u.side) !== !!skill.ally || distance(u.cell, t.cell) > skill.range) continue;
-            if (!skill.valid || skill.valid(u, t)) cells.add(t.cell);
+            if (!t.hp || (t.side === u.side) !== !!skill.ally || distance(arena, u.cell, t.cell) > skill.range)
+                continue;
+            if (!skill.valid || skill.valid(u, t, arena)) cells.add(t.cell);
         }
     }
     return cells;
 }
 
 export function play(state: Battle, action: Action): boolean {
+    const arena = getArena(state.arenaId);
     if (!action || typeof action !== 'object') return false;
     if (action.kind === 'ready') {
         if (!canReady(state) || 'cell' in action || 'id' in action) return false;
@@ -161,7 +178,7 @@ export function play(state: Battle, action: Action): boolean {
         const target = occupant(state, cell)!;
         if (kind === 'attack') hit(target, actor.damage);
         else {
-            skills[actor.skill].apply(actor, target, living);
+            skills[actor.skill].apply(actor, target, living, arena);
             actor.readyAt = state.round + 2;
         }
         const points = 2 * living.filter(u => !u.hp).length;
@@ -185,7 +202,7 @@ export function play(state: Battle, action: Action): boolean {
     } else if (state.units.some(u => u.hp && !u.spent && u.side === opponent)) {
         state.turn = opponent;
     } else if (!state.units.some(u => u.hp && !u.spent)) {
-        const owner = occupant(state, board.beacon);
+        const owner = occupant(state, arena.beacon);
         if (owner) {
             const points = 2;
             state.score[owner.side] += points;

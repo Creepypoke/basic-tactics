@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
+import { getArena } from './src/game/arenas';
 import { newBattle, play, type Battle } from './src/game/main';
 import { coordinate } from './src/game/map';
 import { staticResponse } from './src/static';
@@ -17,12 +18,13 @@ const streams = new Map<string, Room>();
 const production = process.argv.includes('--production');
 
 function commands({ battle }: Room) {
+    const arena = getArena(battle.arenaId);
     return JSON.stringify(
         battle.log
             .filter(e => e.kind !== 'flag')
             .map(e => {
                 if (e.kind === 'ready') return { kind: e.kind };
-                const cell = e.kind === 'end' ? undefined : coordinate('to' in e ? e.to : e.cell);
+                const cell = e.kind === 'end' ? undefined : coordinate(arena, 'to' in e ? e.to : e.cell);
                 return { kind: e.kind, id: e.id, cell };
             })
     );

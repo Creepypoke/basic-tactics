@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { canReady, newBattle, occupant, play, selectable, targets, type Battle } from '../src/game/main';
-import { board } from '../src/game/map';
+import { getArena, getArenaMap, registerArena } from '../src/game/arenas';
 import { journalContent } from '../src/journal';
 import { deployedBattle } from './setup';
 
@@ -9,19 +9,40 @@ function skip(state: Battle) {
     expect(play(state, { kind: 'end', id: unit.id })).toBe(true);
 }
 
+test('a battle with an unknown arena fails explicitly when playing a deployment', () => {
+    const state = { ...newBattle(), arenaId: 'missing-arena' };
+    expect(() => play(state, { kind: 'deploy', id: 0, cell: 2 })).toThrow('Unknown arena: missing-arena');
+});
+
+test('attempts to edit a registered arena do not change deployment in an ongoing battle', () => {
+    const arenaId = 'deployment-regression';
+    registerArena(arenaId, getArenaMap('classic'));
+    const state = newBattle(arenaId);
+    const unit = state.units[0];
+    const arena = getArena(arenaId);
+
+    Reflect.set(arena.zones[0], 'length', 0);
+    Reflect.set(arena.zones, 0, []);
+    Reflect.set(arena, 'zones', [[], []]);
+
+    expect(targets(state, unit, 'deploy').size).toBe(20);
+    expect(play(state, { kind: 'deploy', id: unit.id, cell: 38 })).toBe(true);
+});
+
 test('deployment alternates, accepts only free paired cells and waits for both squads', () => {
     const state = newBattle();
+    const arena = getArena(state.arenaId);
     expect(state.units.every(u => u.cell === -1)).toBe(true);
     expect(occupant(state, -1)).toBeUndefined();
-    const [blue, red] = board.zones;
-    expect(new Set(blue.map(cell => board.tiles.length - 1 - cell))).toEqual(new Set(red));
-    for (const cell of [...blue, ...red]) expect(board.tiles[cell]).toBe('grass');
+    const [blue, red] = arena.zones;
+    expect(new Set(blue.map(cell => arena.tiles.length - 1 - cell))).toEqual(new Set(red));
+    for (const cell of [...blue, ...red]) expect(arena.tiles[cell]).toBe('grass');
     expect(blue.some(cell => red.includes(cell))).toBe(false);
     expect(blue.length).toBeGreaterThan(4);
     expect(play(state, { kind: 'ready' })).toBe(false);
     expect(play(state, { kind: 'end', id: 0 })).toBe(false);
     expect(play(state, { kind: 'deploy', id: 0, cell: red[0] })).toBe(false);
-    expect(play(state, { kind: 'deploy', id: 0, cell: board.beacon })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 0, cell: arena.beacon })).toBe(false);
     expect(state.log).toHaveLength(0);
     expect(play(state, { kind: 'deploy', id: 2, cell: blue[0] })).toBe(true);
     expect(play(state, { kind: 'deploy', id: 0, cell: blue[1] })).toBe(false);
@@ -84,7 +105,8 @@ test('a straight attack cannot cross a row boundary or a friendly unit', () => {
 
 test('the beacon scores only at round end, with alternating initiative and a five-round cutoff', () => {
     const state = deployedBattle();
-    expect(play(state, { kind: 'move', id: 0, cell: board.beacon })).toBe(true);
+    const arena = getArena(state.arenaId);
+    expect(play(state, { kind: 'move', id: 0, cell: arena.beacon })).toBe(true);
     for (let i = 0; i < 7; i++) skip(state);
     expect(state.score).toEqual([0, 0]);
     skip(state);
@@ -107,14 +129,15 @@ test('a tie is possible when nobody scores', () => {
 
 test('a ram removes an enemy from the beacon and spends the next round on cooldown', () => {
     const state = deployedBattle();
-    state.units[4].cell = board.beacon;
+    const arena = getArena(state.arenaId);
+    state.units[4].cell = arena.beacon;
     play(state, { kind: 'move', id: 0, cell: 39 });
     expect(play(state, { kind: 'skill', id: 0, cell: 40 })).toBe(true);
     expect(state.units[4].cell).toBe(41);
     expect(journalContent(state)).toContain('5:5 (маяк) → 6:5');
     for (let i = 0; i < 8; i++) skip(state);
     expect(state.score).toEqual([0, 0]);
-    state.units[4].cell = board.beacon;
+    state.units[4].cell = arena.beacon;
     expect(play(state, { kind: 'skill', id: 0, cell: 40 })).toBe(false);
 });
 
