@@ -41,10 +41,11 @@ export function newBattle(arenaId = defaultArenaId, rosters = squads.map(s => s.
     const arena = getArena(arenaId);
     const units: Unit[] = [];
     if (rosters.length !== 2) throw new Error('Expected two squads');
-    rosters.forEach((roster, side) => {
-        if (!roster.length || roster.length > 4) throw new Error('Expected 1–4 units');
+    for (const [side, roster] of rosters.entries()) {
+        if (!roster?.length || roster.length > 4) throw new Error('Expected 1–4 units');
         if (arena.zones[side].length < roster.length) throw new Error('Not enough deployment cells');
-        roster.forEach(unit => {
+        for (const unit of roster) {
+            if (!unit) throw new Error('Invalid unit: missing roster entry');
             if (
                 !Object.hasOwn(skills, unit.skill) ||
                 ![unit.hp, unit.damage, unit.range, unit.move].every(n => Number.isInteger(n) && n > 0)
@@ -61,8 +62,8 @@ export function newBattle(arenaId = defaultArenaId, rosters = squads.map(s => s.
                 marked: false,
                 readyAt: 1
             });
-        });
-    });
+        }
+    }
     return {
         arenaId,
         units,

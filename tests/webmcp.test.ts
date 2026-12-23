@@ -99,7 +99,7 @@ test('preview returns real follow-ups without moving a unit or leaking live stat
 });
 
 test('invalid inputs never consume a turn', async () => {
-    const { api } = setup(position(rockArena, { '2:2': dummy() }, { '4:2': dummy() }));
+    const { api } = setup(position(rockArena, { '2:2': dummy({ move: 2 }) }, { '4:2': dummy() }));
     const initial = api.state();
     for (const input of [
         null,

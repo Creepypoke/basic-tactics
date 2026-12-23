@@ -1,4 +1,4 @@
-import { newBattle, rounds, squads, type Battle, type Unit } from '../src/game/main';
+import { newBattle, occupant, rounds, squads, type Battle, type Unit } from '../src/game/main';
 import { getArena, registerArena } from '../src/game/arenas';
 import { coordinate, passable } from '../src/game/map';
 
@@ -54,18 +54,20 @@ export function dummy({
 
 type Fighter = string | ReturnType<typeof dummy>;
 
-function profile(fighter: Fighter) {
-    if (typeof fighter !== 'string') return fighter.profile;
-    const unit = squads.flatMap(s => s.units).find(u => u.name === fighter);
-    if (!unit) throw new Error(`Unknown fighter: ${fighter}`);
-    return unit;
+function resolveFighter(fighter: Fighter) {
+    if (typeof fighter !== 'string') return fighter;
+    const profile = squads.flatMap(s => s.units).find(u => u.name === fighter);
+    if (!profile) throw new Error(`Unknown fighter: ${fighter}`);
+    return { profile, initial: {} };
 }
 
 export function deployment(arenaId: string, storm: Fighter[], spark: Fighter[]) {
-    const state = newBattle(arenaId, [storm.map(profile), spark.map(profile)]);
-    [...storm, ...spark].forEach((fighter, id) => {
-        if (typeof fighter !== 'string') Object.assign(state.units[id], fighter.initial);
-    });
+    const rosters = [storm.map(resolveFighter), spark.map(resolveFighter)];
+    const state = newBattle(
+        arenaId,
+        rosters.map(roster => roster.map(fighter => fighter.profile))
+    );
+    rosters.flat().forEach(({ initial }, id) => Object.assign(state.units[id], initial));
     return state;
 }
 
@@ -83,6 +85,7 @@ export function position(
     { round = 1, turn = 0 } = {}
 ) {
     const state = deployment(arenaId, Object.values(storm), Object.values(spark));
+    const arena = getArena(state.arenaId);
     const labels = [...Object.keys(storm), ...Object.keys(spark)];
     state.round = round;
     state.turn = turn;
@@ -90,7 +93,7 @@ export function position(
     for (const unit of state.units) {
         const label = labels[unit.id];
         const index = cell(state, label);
-        if (!passable(getArena(arenaId), index) || state.units.some(u => u.cell === index)) {
+        if (!passable(arena, index) || (unit.hp > 0 && occupant(state, index))) {
             throw new Error(`Invalid position: ${label}`);
         }
         unit.cell = index;

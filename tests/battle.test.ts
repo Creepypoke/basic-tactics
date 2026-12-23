@@ -36,6 +36,16 @@ test('classic: the default squads can deploy in the reference formation and star
     expect(state.turn).toBe(0);
 });
 
+test('a battle requires two populated rosters even when a slot is missing', () => {
+    const roster = [dummy().profile];
+    const missingSide = [roster];
+    missingSide.length = 2;
+    expect(() => newBattle(waterArena, missingSide)).toThrow('Expected 1–4 units');
+    const missingUnit = [...roster];
+    missingUnit.length = 2;
+    expect(() => newBattle(waterArena, [roster, missingUnit])).toThrow('Invalid unit');
+});
+
 test('a battle with an unknown arena fails explicitly when playing a deployment', () => {
     const state = { ...deployment(waterArena, [dummy()], [dummy()]), arenaId: 'missing-arena' };
     expect(() => play(state, { kind: 'deploy', id: 0, cell: 0 })).toThrow('Unknown arena: missing-arena');
@@ -143,7 +153,6 @@ test('the beacon scores only at round end, with alternating initiative and a fiv
     skip(state);
     expect(state.score).toEqual([0, 0]);
     skip(state);
-    expect(state.turn).toBe(1);
     expect(state.score).toEqual([2, 0]);
     for (const firstSide of [1, 0, 1, 0]) {
         expect(state.turn).toBe(firstSide);
