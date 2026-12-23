@@ -1,17 +1,99 @@
-import { canReady, newBattle, play, selectable, squads } from '../src/game/main';
-import { getArena } from '../src/game/arenas';
+import { newBattle, rounds, squads, type Battle, type Unit } from '../src/game/main';
+import { getArena, registerArena } from '../src/game/arenas';
+import { coordinate, passable } from '../src/game/map';
 
-// Keep combat scenarios on the reference formation from Tiled.
-export function deployedBattle() {
-    const state = newBattle();
+function testArena(arenaId: string, rows: string[]) {
+    const terrain = { '.': 'grass', '~': 'water', '#': 'rock', B: 'beacon' };
+    const symbols = Object.keys(terrain);
+    registerArena(arenaId, {
+        orientation: 'orthogonal',
+        infinite: false,
+        width: rows[0].length,
+        height: rows.length,
+        tilewidth: 32,
+        tileheight: 32,
+        tilesets: [{ firstgid: 1, tiles: Object.values(terrain).map((type, id) => ({ id, type })) }],
+        layers: [
+            { name: 'ground', data: Array.from(rows.join(''), symbol => symbols.indexOf(symbol) + 1) },
+            { name: 'spawns', objects: [] }
+        ]
+    });
+    return arenaId;
+}
+
+export const waterArena = testArena('test-water', ['.....', '..~..', '..B..', '.....', '.....']);
+export const rockArena = testArena('test-rock', ['.....', '..#..', '..B..', '.....', '.....']);
+
+type DummyOptions = Partial<
+    Pick<Unit, 'hp' | 'maxHp' | 'move' | 'damage' | 'range' | 'skill' | 'marked' | 'spent' | 'readyAt'>
+>;
+
+export function dummy({
+    hp,
+    maxHp = hp ?? 5,
+    marked = false,
+    spent = false,
+    readyAt = rounds + 1,
+    ...stats
+}: DummyOptions = {}) {
+    return {
+        profile: {
+            name: 'Манекен',
+            role: 'Цель',
+            sprite: 'dummy',
+            hp: maxHp,
+            move: 1,
+            damage: 1,
+            range: 1,
+            skill: 'ram',
+            ...stats
+        },
+        initial: { hp: hp ?? maxHp, marked, spent, readyAt }
+    };
+}
+
+type Fighter = string | ReturnType<typeof dummy>;
+
+function profile(fighter: Fighter) {
+    if (typeof fighter !== 'string') return fighter.profile;
+    const unit = squads.flatMap(s => s.units).find(u => u.name === fighter);
+    if (!unit) throw new Error(`Unknown fighter: ${fighter}`);
+    return unit;
+}
+
+export function deployment(arenaId: string, storm: Fighter[], spark: Fighter[]) {
+    const state = newBattle(arenaId, [storm.map(profile), spark.map(profile)]);
+    [...storm, ...spark].forEach((fighter, id) => {
+        if (typeof fighter !== 'string') Object.assign(state.units[id], fighter.initial);
+    });
+    return state;
+}
+
+export function cell(state: Battle, label: string) {
     const arena = getArena(state.arenaId);
-    const positions = squads.flatMap((s, side) => s.units.map((_, i) => arena.spawns[`${side ? 'b' : 'a'}${i + 1}`]));
-    while (!state.round) {
-        const unit = state.units.find(u => selectable(state, u));
-        const ok = canReady(state)
-            ? play(state, { kind: 'ready' })
-            : unit && play(state, { kind: 'deploy', id: unit.id, cell: positions[unit.id] });
-        if (!ok) throw new Error('Invalid reference formation');
+    const index = arena.tiles.findIndex((_, i) => coordinate(arena, i) === label);
+    if (index < 0) throw new Error(`Outside arena: ${label}`);
+    return index;
+}
+
+export function position(
+    arenaId: string,
+    storm: Record<string, Fighter>,
+    spark: Record<string, Fighter>,
+    { round = 1, turn = 0 } = {}
+) {
+    const state = deployment(arenaId, Object.values(storm), Object.values(spark));
+    const labels = [...Object.keys(storm), ...Object.keys(spark)];
+    state.round = round;
+    state.turn = turn;
+    state.ready = [true, true];
+    for (const unit of state.units) {
+        const label = labels[unit.id];
+        const index = cell(state, label);
+        if (!passable(getArena(arenaId), index) || state.units.some(u => u.cell === index)) {
+            throw new Error(`Invalid position: ${label}`);
+        }
+        unit.cell = index;
     }
     return state;
 }

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
-import { newBattle, play } from '../src/game/main';
+import { play, type Battle } from '../src/game/main';
 import type { Session } from '../src/online';
 import { createAPI } from '../src/webmcp';
-import { deployedBattle } from './setup';
+import { deployment, dummy, position, rockArena, waterArena } from './setup';
 
-function setup(battle = deployedBattle()) {
+function setup(battle: Battle) {
     const session: Session = { battle, side: null, connected: false, pending: false };
     const api = createAPI(
         () => session,
@@ -14,16 +14,17 @@ function setup(battle = deployedBattle()) {
 }
 
 test('deployment exposes coordinates, confirms without a unit and starts combat only after two confirmations', async () => {
-    const { api } = setup(newBattle());
+    const { api } = setup(deployment(waterArena, [dummy(), dummy()], [dummy()]));
     const initial = api.state();
     expect(initial.phase).toBe('deployment');
     expect(initial.units.every(u => u.cell === null)).toBe(true);
     expect(initial.legal[0].end).toBe(false);
     expect(initial.legal[0].move).toEqual([]);
-    expect((await api.preview({ kind: 'deploy', id: 0, cell: '3:5' })).turn).toBe(1);
+    expect(initial.units).toHaveLength(3);
+    expect((await api.preview({ kind: 'deploy', id: 0, cell: '1:3' })).turn).toBe(1);
     expect(api.state()).toEqual(initial);
     expect((await api.play({ kind: 'ready' })).ok).toBe(false);
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < initial.units.length + initial.squads.length; i++) {
         const state = api.state();
         if (state.canReady) {
             expect(state.legal).toHaveLength(0);
@@ -39,11 +40,31 @@ test('deployment exposes coordinates, confirms without a unit and starts combat 
 });
 
 test('spectators can read units but cannot play or preview', async () => {
-    const { api, session } = setup();
+    const battle = position(
+        waterArena,
+        { '1:3': dummy({ hp: 2, maxHp: 10, marked: true, move: 3, damage: 5, range: 2 }) },
+        { '4:3': dummy({ hp: 2, spent: true, skill: 'mark', readyAt: 1 }) }
+    );
+    const { api, session } = setup(battle);
     session.spectator = true;
     const before = api.state();
     expect(before.status).toBe('spectating');
-    expect(before.units[0].cell).toBe('3:5');
+    expect(before.units[0]).toMatchObject({
+        cell: '1:3',
+        hp: 2,
+        maxHp: 10,
+        marked: true,
+        move: 3,
+        damage: 5,
+        range: 2
+    });
+    expect(before.units[0].skill.cooldown).toBeGreaterThan(0);
+    expect(before.units[1]).toMatchObject({
+        hp: 2,
+        maxHp: 2,
+        spent: true,
+        skill: { name: 'Метка', cooldown: 0 }
+    });
     expect(before.legal).toHaveLength(0);
     expect((await api.play({ kind: 'end', id: 0 })).ok).toBe(false);
     expect((await api.preview({ kind: 'end', id: 0 })).ok).toBe(false);
@@ -51,46 +72,51 @@ test('spectators can read units but cannot play or preview', async () => {
 });
 
 test('preview returns real follow-ups without moving a unit or leaking live state', async () => {
-    const { api, session } = setup();
+    const { api, session } = setup(
+        position(waterArena, { '1:3': 'Титан', '1:1': dummy() }, { '4:3': dummy({ hp: 6 }) })
+    );
     const entries = session.battle.log.length;
     const before = api.state();
-    const move = { id: 0, kind: 'move', cell: '6:5' };
+    const move = { id: 0, kind: 'move', cell: '3:3' };
+    expect(before.board).toMatchObject({ width: 5, height: 5, beacon: '3:3', water: ['3:2'] });
+    expect(before.legal.map(u => u.id)).toEqual([0, 1]);
     expect(before.legal[0].move).toContain(move.cell);
     const preview = await api.preview(move);
     expect(preview.lockedUnit).toBe(0);
     expect(preview.legal).toHaveLength(1);
-    expect(preview.legal[0].attack).toContain('7:5');
+    expect(preview.legal[0].attack).toContain('4:3');
+    expect(preview.legal[0].skill).toContain('4:3');
     expect(api.state()).toEqual(before);
     expect(session.battle.log).toHaveLength(entries);
     expect((await api.play(move)).legal).toEqual(preview.legal);
     expect(session.battle.log).toHaveLength(entries + 1);
     expect((await api.play({ id: 1, kind: 'end' })).ok).toBe(false);
-    const next = await api.play({ id: 0, kind: 'skill', cell: '7:5' });
-    expect(next.units[4].cell).toBe('8:5');
+    const next = await api.play({ id: 0, kind: 'skill', cell: '4:3' });
+    expect(next.units[2].cell).toBe('5:3');
     expect(next.turn).toBe(1);
-    next.units[4].hp = 0;
-    expect(api.state().units[4].hp).toBe(5);
+    next.units[2].hp = 0;
+    expect(api.state().units[2].hp).toBe(5);
 });
 
 test('invalid inputs never consume a turn', async () => {
-    const { api } = setup();
+    const { api } = setup(position(rockArena, { '2:2': dummy() }, { '4:2': dummy() }));
     const initial = api.state();
     for (const input of [
         null,
         { id: '0', kind: 'end' },
         { id: 0, kind: 'end', cell: '1:1' },
-        { id: 0, kind: 'move', cell: '10:4' },
-        { id: 0, kind: 'move', cell: '3:4' },
+        { id: 0, kind: 'move', cell: '6:2' },
+        { id: 0, kind: 'move', cell: '3:2' },
         { id: 0, kind: 'attack' },
         { id: 0, kind: 'end', side: 1 },
-        { id: 4, kind: 'end' }
+        { id: 1, kind: 'end' }
     ])
         expect((await api.play(input)).ok).toBe(false);
     expect(api.state()).toEqual(initial);
 });
 
 test('online play is limited to the connected player and blocks concurrent actions', async () => {
-    const { api, session } = setup();
+    const { api, session } = setup(position(waterArena, { '1:3': dummy() }, { '5:3': dummy() }));
     session.side = 0;
     expect(api.state().legal).toHaveLength(0);
     const end = { id: 0, kind: 'end' };
@@ -100,6 +126,6 @@ test('online play is limited to the connected player and blocks concurrent actio
     expect((await api.play(end)).ok).toBe(false);
     session.pending = false;
     expect((await api.play(end)).status).toBe('opponent_turn');
-    expect((await api.play({ id: 4, kind: 'end' })).ok).toBe(false);
+    expect((await api.play({ id: 1, kind: 'end' })).ok).toBe(false);
     expect(api.state().legal).toHaveLength(0);
 });
