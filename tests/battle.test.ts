@@ -485,6 +485,7 @@ test('applyEvent rejects an unknown event kind', () => {
 
 function replay(initial: Battle, state: Battle) {
     const copy = structuredClone(initial);
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- JSON round-trip deep-copies the log; JSON.parse yields any.
     copy.log = JSON.parse(JSON.stringify(state.log));
     for (const entry of copy.log) for (const event of entry.events) applyEvent(copy, event);
     return copy;

@@ -9,6 +9,12 @@
         "typescript/no-floating-promises": "error",
         "typescript/no-misused-promises": "error",
         "typescript/await-thenable": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-member-access": "error",
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-return": "error",
+        "typescript/switch-exhaustiveness-check": ["error", { "considerDefaultExhaustiveForUnions": true }],
         "import/no-unassigned-import": ["warn", { "allow": ["**/*.css", "@fontsource-variable/golos-text"] }]
     },
     "ignorePatterns": ["dist/"],

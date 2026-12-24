@@ -93,40 +93,57 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
             }
         return cells;
     }
-    if (mode === 'move') {
-        if (state.moved !== null) return cells;
-        let edge = [u.cell];
-        for (let step = 0; step < u.move; step++) {
-            const next: number[] = [];
-            for (const cell of edge)
-                for (const n of adjacent(arena, cell)) {
-                    if (!cells.has(n) && passable(arena, n) && !occupant(state, n)) {
-                        cells.add(n);
-                        next.push(n);
+    switch (mode) {
+        case 'deploy':
+            // Deployment is only queried in round zero, which returned above.
+            break;
+        case 'move': {
+            if (state.moved !== null) break;
+            let edge = [u.cell];
+            for (let step = 0; step < u.move; step++) {
+                const next: number[] = [];
+                for (const cell of edge)
+                    for (const n of adjacent(arena, cell)) {
+                        if (!cells.has(n) && passable(arena, n) && !occupant(state, n)) {
+                            cells.add(n);
+                            next.push(n);
+                        }
+                    }
+                edge = next;
+            }
+            break;
+        }
+        case 'attack': {
+            for (const n of adjacent(arena, u.cell)) {
+                const delta = n - u.cell;
+                for (let i = 1; i <= u.range; i++) {
+                    const cell = u.cell + delta * i;
+                    if (!arena.tiles[cell] || arena.tiles[cell] === 'rock' || distance(arena, cell - delta, cell) !== 1)
+                        break;
+                    const target = occupant(state, cell);
+                    if (target) {
+                        if (target.side !== u.side) cells.add(cell);
+                        break;
                     }
                 }
-            edge = next;
+            }
+            break;
         }
-    } else if (mode === 'attack') {
-        for (const n of adjacent(arena, u.cell)) {
-            const delta = n - u.cell;
-            for (let i = 1; i <= u.range; i++) {
-                const cell = u.cell + delta * i;
-                if (!arena.tiles[cell] || arena.tiles[cell] === 'rock' || distance(arena, cell - delta, cell) !== 1)
-                    break;
-                const target = occupant(state, cell);
-                if (target) {
-                    if (target.side !== u.side) cells.add(cell);
-                    break;
+        case 'skill': {
+            if (u.readyAt <= state.round) {
+                const skill = skills[u.skill];
+                for (const t of state.units) {
+                    if (!t.hp || (t.side === u.side) !== !!skill.ally || distance(arena, u.cell, t.cell) > skill.range)
+                        continue;
+                    if (!skill.valid || skill.valid(u, t, arena)) cells.add(t.cell);
                 }
             }
+            break;
         }
-    } else if (mode === 'skill' && u.readyAt <= state.round) {
-        const skill = skills[u.skill];
-        for (const t of state.units) {
-            if (!t.hp || (t.side === u.side) !== !!skill.ally || distance(arena, u.cell, t.cell) > skill.range)
-                continue;
-            if (!skill.valid || skill.valid(u, t, arena)) cells.add(t.cell);
+        default: {
+            // Untyped callers (raw JSON) land here: an unknown mode simply gets no targets.
+            const unknown: never = mode;
+            void unknown;
         }
     }
     return cells;
@@ -158,28 +175,47 @@ export function play(state: Battle, action: Action): boolean {
         if (!round || cell !== undefined) return false;
     } else {
         if (cell === undefined || !targets(state, actor, kind).has(cell)) return false;
-        if (kind === 'deploy') {
-            emit({ kind: 'Deployed', id, to: cell });
-            if (!canReady(state) && !state.ready[1 - state.turn]) emit({ kind: 'TurnPassed', side: 1 - state.turn });
-            state.log.push({ round, action: { kind, id, cell }, events });
-            return true;
+        switch (kind) {
+            case 'deploy': {
+                emit({ kind: 'Deployed', id, to: cell });
+                if (!canReady(state) && !state.ready[1 - state.turn])
+                    emit({ kind: 'TurnPassed', side: 1 - state.turn });
+                state.log.push({ round, action: { kind, id, cell }, events });
+                return true;
+            }
+            case 'move': {
+                emit({ kind: 'Moved', id, from: actor.cell, to: cell });
+                state.log.push({ round, action: { kind, id, cell }, events });
+                return true;
+            }
+            case 'attack':
+            case 'skill': {
+                const living = state.units.filter(u => u.hp);
+                const target = occupant(state, cell)!;
+                if (kind === 'attack') {
+                    emit({ kind: 'Attacked', id, from: actor.cell, target: target.id, cell });
+                    hit(target, actor.damage, emit);
+                } else {
+                    emit({
+                        kind: 'SkillUsed',
+                        id,
+                        from: actor.cell,
+                        target: target.id,
+                        cell,
+                        readyAt: state.round + 2
+                    });
+                    skills[actor.skill].apply(actor, target, living, arena, emit);
+                }
+                for (const u of living)
+                    if (!u.hp)
+                        emit({ kind: 'PointsAwarded', side: state.turn, points: 2, reason: 'destroyed', id: u.id });
+                break;
+            }
+            default: {
+                const unknown: never = kind;
+                throw new Error(`Unknown action: ${JSON.stringify(unknown)}`);
+            }
         }
-        if (kind === 'move') {
-            emit({ kind: 'Moved', id, from: actor.cell, to: cell });
-            state.log.push({ round, action: { kind, id, cell }, events });
-            return true;
-        }
-        const living = state.units.filter(u => u.hp);
-        const target = occupant(state, cell)!;
-        if (kind === 'attack') {
-            emit({ kind: 'Attacked', id, from: actor.cell, target: target.id, cell });
-            hit(target, actor.damage, emit);
-        } else {
-            emit({ kind: 'SkillUsed', id, from: actor.cell, target: target.id, cell, readyAt: state.round + 2 });
-            skills[actor.skill].apply(actor, target, living, arena, emit);
-        }
-        for (const u of living)
-            if (!u.hp) emit({ kind: 'PointsAwarded', side: state.turn, points: 2, reason: 'destroyed', id: u.id });
     }
     emit({ kind: 'ActivationEnded', id });
     const opponent = 1 - state.turn;

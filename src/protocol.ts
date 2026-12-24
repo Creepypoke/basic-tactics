@@ -1,0 +1,87 @@
+import type { Action, Battle } from './game/main';
+
+export type Snapshot = {
+    side: number;
+    battle: Battle;
+    code: string;
+    connected: boolean;
+    watch: string;
+    telegram?: string;
+};
+
+const keyPattern = /^[a-f0-9]{32}$/;
+
+function isObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isArray(value: unknown): value is unknown[] {
+    return Array.isArray(value);
+}
+
+function isInt(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value);
+}
+
+export function parseJoin(input: unknown): { key: string; code: string } | null {
+    if (!isObject(input)) return null;
+    const { key, code } = input;
+    if (typeof key !== 'string' || !keyPattern.test(key)) return null;
+    if (typeof code !== 'string') return null;
+    return { key, code };
+}
+
+export function parseCommand(input: unknown): Action | null {
+    if (!isObject(input)) return null;
+    const { kind, id, cell } = input;
+    if (kind === 'ready') return 'id' in input || 'cell' in input ? null : { kind };
+    if (!isInt(id)) return null;
+    switch (kind) {
+        case 'end':
+            return 'cell' in input ? null : { kind, id };
+        case 'deploy':
+        case 'move':
+        case 'attack':
+        case 'skill':
+            return isInt(cell) ? { kind, id, cell } : null;
+        default:
+            return null;
+    }
+}
+
+function isEntry(value: unknown): value is Battle['log'][number] {
+    if (!isObject(value)) return false;
+    const { round, action, events } = value;
+    if (typeof round !== 'number') return false;
+    if (!isObject(action) || typeof action.kind !== 'string') return false;
+    if (!isArray(events)) return false;
+    return events.every(event => isObject(event) && typeof event.kind === 'string');
+}
+
+export function parseLog(input: unknown): Battle['log'] | null {
+    if (!isArray(input) || !input.every(isEntry)) return null;
+    return input;
+}
+
+function isBattle(value: unknown): value is Battle {
+    if (!isObject(value)) return false;
+    const { arenaId, units, score, ready, round, turn, log } = value;
+    if (typeof arenaId !== 'string') return false;
+    if (!isArray(units) || !isArray(score) || !isArray(ready)) return false;
+    if (typeof round !== 'number' || typeof turn !== 'number') return false;
+    return parseLog(log) !== null;
+}
+
+function isSnapshot(value: unknown): value is Snapshot {
+    if (!isObject(value)) return false;
+    const { side, code, watch, connected, telegram, battle } = value;
+    if (typeof side !== 'number') return false;
+    if (typeof code !== 'string' || typeof watch !== 'string') return false;
+    if (typeof connected !== 'boolean') return false;
+    if (telegram !== undefined && typeof telegram !== 'string') return false;
+    return isBattle(battle);
+}
+
+export function parseSnapshot(input: unknown): Snapshot | null {
+    return isSnapshot(input) ? input : null;
+}

@@ -1,6 +1,6 @@
 import type { Battle, Action } from './game/main';
+import { parseSnapshot, type Snapshot } from './protocol';
 
-type Snapshot = { side: number; battle: Battle; code: string; connected: boolean; watch: string; telegram?: string };
 export type Session = {
     battle: Battle;
     side: number | null;
@@ -36,12 +36,24 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
         key = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
         localStorage.setItem('player', key);
     }
+    function fatal() {
+        stopped = true;
+        pending?.(null);
+        update(null, error[4000]);
+        ws.close();
+    }
     function open() {
         ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
         ws.addEventListener('open', () => ws.send(JSON.stringify({ code, key })));
         ws.addEventListener('message', event => {
             if (stopped) return;
-            const data: Snapshot = JSON.parse(event.data);
+            let data: Snapshot | null = null;
+            try {
+                data = parseSnapshot(JSON.parse(String(event.data)));
+            } catch {
+                // Invalid JSON makes the game incompatible for this client, like a null snapshot.
+            }
+            if (!data) return fatal();
             code = data.code;
             pending?.(data);
             update(data);

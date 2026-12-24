@@ -1,5 +1,6 @@
 import { applyEvent } from './game/events';
 import type { Battle } from './game/main';
+import { parseLog } from './protocol';
 
 type Entry = Battle['log'][number];
 
@@ -63,8 +64,19 @@ export function watch(token: string, battle: Battle, refresh: (seen?: number) =>
         let first = true;
         ws.addEventListener('message', event => {
             if (failed || battle.winner !== null) return;
+            let log: Battle['log'] | null = null;
+            try {
+                log = parseLog(JSON.parse(String(event.data)));
+            } catch {
+                // Invalid JSON fails the broadcast, like an invalid event.
+            }
+            if (!log) {
+                failed = true;
+                caption.textContent = 'Ошибка эфира';
+                return;
+            }
             caption.textContent = replay ? 'Повтор' : '● Эфир';
-            entries = JSON.parse(event.data);
+            entries = log;
             if (first && !replay && !paused) initial = entries.length;
             first = false;
             void advance();

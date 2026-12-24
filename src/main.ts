@@ -572,6 +572,8 @@ async function handleClick(event: MouseEvent) {
         }
         case 'close':
             return dialog.close();
+        default:
+            break;
     }
 }
 
