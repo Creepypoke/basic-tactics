@@ -2,6 +2,7 @@ import squads from './squads.json';
 import { defaultArenaId, getArena } from './arenas';
 import { adjacent, distance, passable } from './map';
 import { hit, skills } from './skills';
+import { applyEvent, type BattleEvent, type Emit } from './events';
 
 export { squads };
 export const rounds = 5;
@@ -16,15 +17,7 @@ export type Unit = (typeof squads)[number]['units'][number] & {
 };
 export type Mode = 'deploy' | 'move' | 'attack' | 'skill';
 export type Action = { kind: Mode | 'end'; id: number; cell?: number } | { kind: 'ready' };
-type Effect = { id: number; from: number; to: number; delta: number; hp: number; mark: number };
-type UnitEntry = { round: number; id: number } & (
-    | { kind: 'deploy'; to: number }
-    | { kind: 'move'; from: number; to: number }
-    | { kind: 'attack' | 'skill'; target: number; cell: number; effects: Effect[]; points: number }
-    | { kind: 'end' }
-    | { kind: 'flag'; points: number }
-);
-type LogEntry = UnitEntry | { round: 0; kind: 'ready'; side: number };
+type LogEntry = { round: number; action: Action; events: BattleEvent[] };
 export type Battle = {
     readonly arenaId: string;
     units: Unit[];
@@ -142,81 +135,69 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
 export function play(state: Battle, action: Action): boolean {
     const arena = getArena(state.arenaId);
     if (!action || typeof action !== 'object') return false;
+    const events: BattleEvent[] = [];
+    const emit: Emit = event => {
+        events.push(event);
+        applyEvent(state, event);
+    };
     if (action.kind === 'ready') {
         if (!canReady(state) || 'cell' in action || 'id' in action) return false;
-        state.log.push({ round: 0, kind: 'ready', side: state.turn });
-        state.ready[state.turn] = true;
-        if (state.ready.every(Boolean)) {
-            state.round = 1;
-            state.turn = 0;
-        } else state.turn = 1 - state.turn;
+        const round = state.round;
+        emit({ kind: 'SquadReady', side: state.turn });
+        if (state.ready.every(Boolean)) emit({ kind: 'RoundStarted', round: 1, side: 0 });
+        else emit({ kind: 'TurnPassed', side: 1 - state.turn });
+        state.log.push({ round, action: { kind: 'ready' }, events });
         return true;
     }
     if (!Number.isInteger(action.id)) return false;
     const actor = state.units[action.id];
     if (!actor || !selectable(state, actor)) return false;
     const { id, kind, cell } = action;
-    const { round, log } = state;
+    const { round } = state;
     if (kind === 'end') {
         if (!round || cell !== undefined) return false;
-        log.push({ round, id, kind });
     } else {
         if (cell === undefined || !targets(state, actor, kind).has(cell)) return false;
         if (kind === 'deploy') {
-            actor.cell = cell;
-            log.push({ round, id, kind, to: cell });
-            if (!canReady(state) && !state.ready[1 - state.turn]) state.turn = 1 - state.turn;
+            emit({ kind: 'Deployed', id, to: cell });
+            if (!canReady(state) && !state.ready[1 - state.turn]) emit({ kind: 'TurnPassed', side: 1 - state.turn });
+            state.log.push({ round, action: { kind, id, cell }, events });
             return true;
         }
         if (kind === 'move') {
-            log.push({ round, id, kind, from: actor.cell, to: cell });
-            actor.cell = cell;
-            state.moved = actor.id;
+            emit({ kind: 'Moved', id, from: actor.cell, to: cell });
+            state.log.push({ round, action: { kind, id, cell }, events });
             return true;
         }
         const living = state.units.filter(u => u.hp);
-        const before = living.map(u => ({ ...u }));
         const target = occupant(state, cell)!;
-        if (kind === 'attack') hit(target, actor.damage);
-        else {
-            skills[actor.skill].apply(actor, target, living, arena);
-            actor.readyAt = state.round + 2;
+        if (kind === 'attack') {
+            emit({ kind: 'Attacked', id, from: actor.cell, target: target.id, cell });
+            hit(target, actor.damage, emit);
+        } else {
+            emit({ kind: 'SkillUsed', id, from: actor.cell, target: target.id, cell, readyAt: state.round + 2 });
+            skills[actor.skill].apply(actor, target, living, arena, emit);
         }
-        const points = 2 * living.filter(u => !u.hp).length;
-        state.score[state.turn] += points;
-        const effects: Effect[] = [];
-        for (const prev of before) {
-            const u = state.units[prev.id];
-            const delta = u.hp - prev.hp,
-                mark = Number(u.marked) - Number(prev.marked);
-            if (delta || mark || u.cell !== prev.cell) {
-                effects.push({ id: u.id, from: prev.cell, to: u.cell, delta, hp: u.hp, mark });
-            }
-        }
-        log.push({ round, id, kind, target: target.id, cell, effects, points });
+        for (const u of living)
+            if (!u.hp) emit({ kind: 'PointsAwarded', side: state.turn, points: 2, reason: 'destroyed', id: u.id });
     }
-    actor.spent = true;
-    state.moved = null;
+    emit({ kind: 'ActivationEnded', id });
     const opponent = 1 - state.turn;
     if (!state.units.some(u => u.side === opponent && u.hp)) {
-        state.winner = state.turn;
+        emit({ kind: 'BattleEnded', winner: state.turn });
     } else if (state.units.some(u => u.hp && !u.spent && u.side === opponent)) {
-        state.turn = opponent;
+        emit({ kind: 'TurnPassed', side: opponent });
     } else if (!state.units.some(u => u.hp && !u.spent)) {
+        emit({ kind: 'RoundEnded', round: state.round });
         const owner = occupant(state, arena.beacon);
-        if (owner) {
-            const points = 2;
-            state.score[owner.side] += points;
-            log.push({ round, id: owner.id, kind: 'flag', points });
-        }
+        if (owner) emit({ kind: 'PointsAwarded', side: owner.side, points: 2, reason: 'beacon', id: owner.id });
         if (state.round === rounds) {
             const [a, b] = state.score;
-            state.winner = a === b ? 'draw' : a > b ? 0 : 1;
+            emit({ kind: 'BattleEnded', winner: a === b ? 'draw' : a > b ? 0 : 1 });
         } else {
-            state.turn = state.round % 2;
-            state.round++;
-            for (const u of state.units) u.spent = false;
+            emit({ kind: 'RoundStarted', round: state.round + 1, side: state.round % 2 });
         }
     }
+    state.log.push({ round, action: kind === 'end' ? { kind, id } : { kind, id, cell }, events });
     return true;
 }

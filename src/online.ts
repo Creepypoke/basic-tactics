@@ -68,8 +68,8 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
                     const entry = data?.battle.log[logLength];
                     const applied =
                         entry &&
-                        entry.kind === action.kind &&
-                        (entry.kind === 'ready' || (action.kind !== 'ready' && entry.id === action.id));
+                        entry.action.kind === action.kind &&
+                        (entry.action.kind === 'ready' || (action.kind !== 'ready' && entry.action.id === action.id));
                     if (data?.connected && !applied) return;
                     clearTimeout(timeout);
                     pending = undefined;

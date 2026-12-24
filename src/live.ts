@@ -1,33 +1,38 @@
-import { getArena } from './game/arenas';
-import { play, type Battle } from './game/main';
-import { parseAction } from './webmcp';
+import { applyEvent } from './game/events';
+import type { Battle } from './game/main';
 
-export function watch(token: string, battle: Battle, refresh: (before?: Battle) => void) {
+type Entry = Battle['log'][number];
+
+export function watch(token: string, battle: Battle, refresh: (seen?: number) => void) {
     const pause = document.querySelector<HTMLButtonElement>('#pause')!;
     const caption = document.querySelector<HTMLElement>('#live')!;
-    let commands: unknown[] = [],
+    let entries: Entry[] = [],
         index = 0,
         initial = 0,
         paused = false,
-        running = false;
-    const arena = getArena(battle.arenaId);
+        running = false,
+        failed = false;
     const replay = location.hash === '#replay';
     async function advance() {
-        if (running) return;
+        if (running || failed) return;
         running = true;
         try {
             // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- The click listener can change paused while advance awaits the timer.
-            while (!paused && index < commands.length) {
+            while (!paused && index < entries.length) {
                 // Join at the live position; only a replay shows earlier moves one by one.
-                const before = index < initial ? undefined : structuredClone(battle);
-                const action = parseAction(arena, commands[index]);
-                if (!action || !play(battle, action)) {
+                const seen = index < initial ? undefined : battle.log.length;
+                const entry = entries[index];
+                try {
+                    battle.log.push(entry);
+                    for (const event of entry.events) applyEvent(battle, event);
+                } catch {
+                    failed = true;
                     caption.textContent = 'Ошибка эфира';
                     return;
                 }
                 index++;
                 if (index < initial) continue;
-                refresh(before);
+                refresh(seen);
                 if (battle.winner !== null) {
                     caption.textContent = 'Бой завершён';
                     pause.textContent = 'Повтор';
@@ -57,15 +62,15 @@ export function watch(token: string, battle: Battle, refresh: (before?: Battle) 
         const ws = new WebSocket(url);
         let first = true;
         ws.addEventListener('message', event => {
-            if (battle.winner !== null) return;
+            if (failed || battle.winner !== null) return;
             caption.textContent = replay ? 'Повтор' : '● Эфир';
-            commands = JSON.parse(event.data);
-            if (first && !replay && !paused) initial = commands.length;
+            entries = JSON.parse(event.data);
+            if (first && !replay && !paused) initial = entries.length;
             first = false;
             void advance();
         });
         ws.addEventListener('close', event => {
-            if (battle.winner !== null) return;
+            if (failed || battle.winner !== null) return;
             if (event.code === 4004) caption.textContent = 'Эфир не найден';
             else {
                 caption.textContent = 'Связь…';
