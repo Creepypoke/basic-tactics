@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { canReady, newBattle, occupant, play, selectable, squads, targets, type Battle } from '../src/game/main';
 import { getArena } from '../src/game/arenas';
 import { journalContent } from '../src/journal';
-import { cellAt, deployment, dummy, position, rockArena, tightArena, waterArena } from './setup';
+import { cellAt, deployment, dummy, position, rockArenaId, tightArenaId, waterArenaId } from './setup';
 
 function skip(state: Battle) {
     const unit = state.units.find(u => selectable(state, u))!;
@@ -40,10 +40,10 @@ test('a battle requires two populated rosters even when a slot is missing', () =
     const roster = [dummy().profile];
     const missingSide = [roster];
     missingSide.length = 2;
-    expect(() => newBattle(waterArena, missingSide)).toThrow('Expected 1–4 units');
+    expect(() => newBattle(waterArenaId, missingSide)).toThrow('Expected 1–4 units');
     const missingUnit = [...roster];
     missingUnit.length = 2;
-    expect(() => newBattle(waterArena, [roster, missingUnit])).toThrow('Invalid unit');
+    expect(() => newBattle(waterArenaId, [roster, missingUnit])).toThrow('Invalid unit');
 });
 
 test('newBattle rejects invalid rosters', () => {
@@ -55,17 +55,17 @@ test('newBattle rejects invalid rosters', () => {
         ['three sides', [squad(1), squad(1), squad(1)], /two squads/],
         ['empty squad', [squad(1), []], /1–4 units/],
         ['five units', [squad(1), squad(5)], /1–4 units/],
-        ['four units for three cells', [squad(1), squad(4)], /deployment cells/, tightArena],
+        ['four units for three cells', [squad(1), squad(4)], /deployment cells/, tightArenaId],
         ['unknown skill', [squad(1), [{ ...unit, skill: 'missing' }]], /Invalid unit/],
         ['inherited skill key', [squad(1), [{ ...unit, skill: 'toString' }]], /Invalid unit/]
     ];
     for (const stat of ['hp', 'damage', 'range', 'move'])
         for (const value of [0, 1.5])
             cases.push([`${stat} ${value}`, [squad(1), [{ ...unit, [stat]: value }]], /Invalid unit/]);
-    for (const [name, rosters, error, arenaId = waterArena] of cases) {
+    for (const [name, rosters, error, arenaId = waterArenaId] of cases) {
         expect(() => newBattle(arenaId, rosters), name).toThrow(error);
     }
-    expect(newBattle(tightArena, [squad(1), squad(3)]).units).toHaveLength(4);
+    expect(newBattle(tightArenaId, [squad(1), squad(3)]).units).toHaveLength(4);
 });
 
 test('fighters changed in earlier battles do not leak into a new regular battle', () => {
@@ -74,7 +74,7 @@ test('fighters changed in earlier battles do not leak into a new regular battle'
     expect(play(regular, { kind: 'deploy', id: 0, cell: getArena(regular.arenaId).zones[0][0] })).toBe(true);
     for (const unit of regular.units) Object.assign(unit, { hp: unit.hp - 1, marked: true, spent: true, readyAt: 3 });
 
-    const withDummies = position(waterArena, { '2:3': 'Титан', '1:1': dummy() }, { '3:3': 'Клык' }, { turn: 1 });
+    const withDummies = position(waterArenaId, { '2:3': 'Титан', '1:1': dummy() }, { '3:3': 'Клык' }, { turn: 1 });
     const [titan, , fang] = withDummies.units;
     expect(play(withDummies, { kind: 'attack', id: fang.id, cell: titan.cell })).toBe(true);
     expect(titan.hp).toBeLessThan(titan.maxHp);
@@ -98,12 +98,12 @@ test('fighters changed in earlier battles do not leak into a new regular battle'
 });
 
 test('a battle with an unknown arena fails explicitly when playing a deployment', () => {
-    const state = { ...deployment(waterArena, [dummy()], [dummy()]), arenaId: 'missing-arena' };
+    const state = { ...deployment(waterArenaId, [dummy()], [dummy()]), arenaId: 'missing-arena' };
     expect(() => play(state, { kind: 'deploy', id: 0, cell: 0 })).toThrow('Unknown arena: missing-arena');
 });
 
 test('attempts to edit a registered arena do not change deployment in an ongoing battle', () => {
-    const state = deployment(rockArena, [dummy()], [dummy()]);
+    const state = deployment(rockArenaId, [dummy()], [dummy()]);
     const unit = state.units[0];
     const arena = getArena(state.arenaId);
 
@@ -116,7 +116,7 @@ test('attempts to edit a registered arena do not change deployment in an ongoing
 });
 
 test('deployment alternates, accepts only free paired cells and waits for both squads', () => {
-    const state = deployment(waterArena, [dummy(), dummy()], [dummy(), dummy()]);
+    const state = deployment(waterArenaId, [dummy(), dummy()], [dummy(), dummy()]);
     const arena = getArena(state.arenaId);
     expect(state.units.map(u => u.side)).toEqual([0, 0, 1, 1]);
     expect(state.units.every(u => u.cell === -1)).toBe(true);
@@ -158,7 +158,7 @@ test('deployment alternates, accepts only free paired cells and waits for both s
 });
 
 test('a move commits only that unit; a blocked cell or second move consumes nothing', () => {
-    const state = position(rockArena, { '1:3': 'Титан', '1:2': dummy() }, { '4:3': 'Клык' });
+    const state = position(rockArenaId, { '1:3': 'Титан', '1:2': dummy() }, { '4:3': 'Клык' });
     const [titan, ally, fang] = state.units;
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '3:2') })).toBe(false);
     expect(play(state, { kind: 'move', id: titan.id, cell: ally.cell })).toBe(false);
@@ -176,8 +176,8 @@ test('a move commits only that unit; a blocked cell or second move consumes noth
 });
 
 test('AC-03: water allows a shot, rock blocks it, and both allow Impulse in parallel battles', () => {
-    const water = position(waterArena, { '2:2': 'Гром' }, { '4:2': dummy() });
-    const rock = position(rockArena, { '2:2': 'Гром' }, { '4:2': dummy() });
+    const water = position(waterArenaId, { '2:2': 'Гром' }, { '4:2': dummy() });
+    const rock = position(rockArenaId, { '2:2': 'Гром' }, { '4:2': dummy() });
 
     for (const [state, canShoot] of [
         [water, true],
@@ -191,14 +191,14 @@ test('AC-03: water allows a shot, rock blocks it, and both allow Impulse in para
 });
 
 test('a straight attack cannot cross a row boundary or a friendly unit', () => {
-    const state = position(waterArena, { '3:3': 'Гром', '2:3': dummy() }, { '1:4': dummy(), '1:3': dummy() });
+    const state = position(waterArenaId, { '3:3': 'Гром', '2:3': dummy() }, { '1:4': dummy(), '1:3': dummy() });
     const attack = targets(state, state.units[0], 'attack');
     expect(attack.has(cellAt(state, '1:4'))).toBe(false);
     expect(attack.has(cellAt(state, '1:3'))).toBe(false);
 });
 
 test('the beacon scores only at round end, with alternating initiative and a five-round cutoff', () => {
-    const state = position(waterArena, { '2:3': dummy() }, { '5:3': dummy() });
+    const state = position(waterArenaId, { '2:3': dummy() }, { '5:3': dummy() });
     const arena = getArena(state.arenaId);
     expect(play(state, { kind: 'move', id: 0, cell: arena.beacon })).toBe(true);
     skip(state);
@@ -218,13 +218,13 @@ test('the beacon scores only at round end, with alternating initiative and a fiv
 });
 
 test('a tie is possible when nobody scores', () => {
-    const state = position(rockArena, { '1:3': dummy() }, { '5:3': dummy() });
+    const state = position(rockArenaId, { '1:3': dummy() }, { '5:3': dummy() });
     for (let i = 0; i < 5 * state.units.length; i++) skip(state);
     expect(state.winner).toBe('draw');
 });
 
 test('a ram removes an enemy from the beacon and spends the next round on cooldown', () => {
-    const state = position(waterArena, { '1:3': 'Титан' }, { '3:3': dummy({ hp: 6 }) });
+    const state = position(waterArenaId, { '1:3': 'Титан' }, { '3:3': dummy({ hp: 6 }) });
     const [titan, enemy] = state.units;
     const arena = getArena(state.arenaId);
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '2:3') })).toBe(true);
@@ -243,7 +243,7 @@ test('a ram removes an enemy from the beacon and spends the next round on cooldo
 
 test('mark and finish combine, awarding a single kill and skipping a destroyed unit', () => {
     const state = position(
-        waterArena,
+        waterArenaId,
         { '3:3': dummy({ hp: 5 }), '1:1': dummy() },
         { '3:4': 'Комета', '4:3': 'Блик' },
         { turn: 1 }
@@ -261,7 +261,7 @@ test('mark and finish combine, awarding a single kill and skipping a destroyed u
 });
 
 test('eliminating the last enemies immediately wins even when behind on points', () => {
-    const state = position(waterArena, { '2:3': 'Гром' }, { '3:3': 'Клык', '4:3': dummy({ hp: 2 }) });
+    const state = position(waterArenaId, { '2:3': 'Гром' }, { '3:3': 'Клык', '4:3': dummy({ hp: 2 }) });
     const [gunner, fang] = state.units;
     state.score[1] = 8;
     fang.hp = 2;
@@ -276,7 +276,7 @@ test('eliminating the last enemies immediately wins even when behind on points',
 });
 
 test('journal preserves the mark and actual health changes after repair', () => {
-    const state = position(rockArena, { '1:3': 'Титан', '1:5': 'Пульс' }, { '3:3': 'Комета' }, { round: 2, turn: 1 });
+    const state = position(rockArenaId, { '1:3': 'Титан', '1:5': 'Пульс' }, { '3:3': 'Комета' }, { round: 2, turn: 1 });
     const [titan, pulse, comet] = state.units;
     expect(play(state, { kind: 'skill', id: comet.id, cell: titan.cell })).toBe(true);
     expect(play(state, { kind: 'skill', id: pulse.id, cell: titan.cell })).toBe(true);
@@ -288,5 +288,5 @@ test('journal preserves the mark and actual health changes after repair', () => 
     expect(journal).toContain('Ремонт → Титан');
     expect(journal).toContain('+1 ОЗ');
     expect(journal).toContain('метка снята');
-    expect(deployment(rockArena, [dummy()], [dummy()]).log).toHaveLength(0);
+    expect(deployment(rockArenaId, [dummy()], [dummy()]).log).toHaveLength(0);
 });

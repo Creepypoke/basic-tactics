@@ -21,10 +21,10 @@ function testArena(arenaId: string, rows: string[]) {
     return arenaId;
 }
 
-export const waterArena = testArena('test-water', ['.....', '..~..', '..B..', '.....', '.....']);
-export const rockArena = testArena('test-rock', ['.....', '..#..', '..B..', '.....', '.....']);
+export const waterArenaId = testArena('test-water', ['.....', '..~..', '..B..', '.....', '.....']);
+export const rockArenaId = testArena('test-rock', ['.....', '..#..', '..B..', '.....', '.....']);
 // Only three cells per side have a grass counterpart after a half-turn.
-export const tightArena = testArena('test-tight', ['#....', '#....', '..B..', '.....', '.....']);
+export const tightArenaId = testArena('test-tight', ['#....', '#....', '..B..', '.....', '.....']);
 
 type DummyOptions = Partial<
     Pick<Unit, 'hp' | 'maxHp' | 'move' | 'damage' | 'range' | 'skill' | 'marked' | 'spent' | 'readyAt'>
@@ -42,6 +42,7 @@ export function dummy({
         profile: {
             name: 'Манекен',
             role: 'Цель',
+            // public/dummy.png is intentionally absent: Phaser never runs in tests, the sprite is never drawn.
             sprite: 'dummy',
             hp: maxHp,
             move: 1,

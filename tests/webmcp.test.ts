@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { play, type Battle } from '../src/game/main';
 import type { Session } from '../src/online';
 import { createAPI } from '../src/webmcp';
-import { deployment, dummy, position, rockArena, waterArena } from './setup';
+import { deployment, dummy, position, rockArenaId, waterArenaId } from './setup';
 
 function setup(battle: Battle) {
     const session: Session = { battle, side: null, connected: false, pending: false };
@@ -14,7 +14,7 @@ function setup(battle: Battle) {
 }
 
 test('deployment exposes coordinates, confirms without a unit and starts combat only after two confirmations', async () => {
-    const { api } = setup(deployment(waterArena, [dummy(), dummy()], [dummy()]));
+    const { api } = setup(deployment(waterArenaId, [dummy(), dummy()], [dummy()]));
     const initial = api.state();
     expect(initial.phase).toBe('deployment');
     expect(initial.units.every(u => u.cell === null)).toBe(true);
@@ -41,7 +41,7 @@ test('deployment exposes coordinates, confirms without a unit and starts combat 
 
 test('spectators can read units but cannot play or preview', async () => {
     const battle = position(
-        waterArena,
+        waterArenaId,
         { '1:3': dummy({ hp: 2, maxHp: 10, marked: true, move: 3, damage: 5, range: 2 }) },
         { '4:3': dummy({ hp: 2, spent: true, skill: 'mark', readyAt: 1 }) }
     );
@@ -73,7 +73,7 @@ test('spectators can read units but cannot play or preview', async () => {
 
 test('preview returns real follow-ups without moving a unit or leaking live state', async () => {
     const { api, session } = setup(
-        position(waterArena, { '1:3': 'Титан', '1:1': dummy() }, { '4:3': dummy({ hp: 6 }) })
+        position(waterArenaId, { '1:3': 'Титан', '1:1': dummy() }, { '4:3': dummy({ hp: 6 }) })
     );
     const entries = session.battle.log.length;
     const before = api.state();
@@ -99,7 +99,7 @@ test('preview returns real follow-ups without moving a unit or leaking live stat
 });
 
 test('invalid inputs never consume a turn', async () => {
-    const { api } = setup(position(rockArena, { '2:2': dummy({ move: 2 }) }, { '4:2': dummy() }));
+    const { api } = setup(position(rockArenaId, { '2:2': dummy({ move: 2 }) }, { '4:2': dummy() }));
     const initial = api.state();
     for (const input of [
         null,
@@ -116,7 +116,7 @@ test('invalid inputs never consume a turn', async () => {
 });
 
 test('online play is limited to the connected player and blocks concurrent actions', async () => {
-    const { api, session } = setup(position(waterArena, { '1:3': dummy() }, { '5:3': dummy() }));
+    const { api, session } = setup(position(waterArenaId, { '1:3': dummy() }, { '5:3': dummy() }));
     session.side = 0;
     expect(api.state().legal).toHaveLength(0);
     const end = { id: 0, kind: 'end' };
