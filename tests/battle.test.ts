@@ -304,6 +304,16 @@ test('SK-MARK, SK-FINISH, HP-01: mark and finish combine, awarding a single kill
     expect(journal).toContain('Добивание → Вектор Вектор: -4 ОЗ · уничтожен');
 });
 
+test('SK-MARK, SK-FINISH, HP-01: Finish deals five damage to a marked target with enough HP', () => {
+    const state = position(waterArenaId, { '2:3': dummy({ hp: 7 }) }, { '2:4': 'Комета', '3:3': 'Блик' }, { turn: 1 });
+    const [target, comet, flash] = state.units;
+    expect(play(state, { kind: 'skill', id: comet.id, cell: target.cell })).toBe(true);
+    expect(target.hp).toBe(6);
+    skip(state);
+    expect(play(state, { kind: 'skill', id: flash.id, cell: target.cell })).toBe(true);
+    expect(target.hp).toBe(1);
+});
+
 test('SCORE-01, SK-BLAST: elimination wins before the final beacon calculation', () => {
     const state = position(
         waterArenaId,
