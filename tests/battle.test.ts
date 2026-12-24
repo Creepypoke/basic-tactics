@@ -9,7 +9,7 @@ function skip(state: Battle) {
     expect(play(state, { kind: 'end', id: unit.id })).toBe(true);
 }
 
-test('classic: the default squads can deploy in the reference formation and start round one', () => {
+test('DEP-01, DEP-02: the default squads can deploy in the reference formation and start round one', () => {
     const state = newBattle();
     expect(state.arenaId).toBe('classic');
     expect(state.units.map(u => u.name)).toEqual(squads.flatMap(s => s.units.map(u => u.name)));
@@ -115,7 +115,7 @@ test('attempts to edit a registered arena do not change deployment in an ongoing
     expect(play(state, { kind: 'deploy', id: unit.id, cell: cellAt(state, '1:3') })).toBe(true);
 });
 
-test('deployment alternates, accepts only free paired cells and waits for both squads', () => {
+test('DEP-01, DEP-02: deployment alternates, accepts only free paired cells and waits for both squads', () => {
     const state = deployment(waterArenaId, [dummy(), dummy()], [dummy(), dummy()]);
     const arena = getArena(state.arenaId);
     expect(state.units.map(u => u.side)).toEqual([0, 0, 1, 1]);
@@ -141,6 +141,7 @@ test('deployment alternates, accepts only free paired cells and waits for both s
     expect(canReady(state)).toBe(true);
     expect(play(state, { kind: 'ready' })).toBe(true);
     expect(state.ready).toEqual([true, false]);
+    expect(state.round).toBe(0);
     expect(state.turn).toBe(1);
     expect(play(state, { kind: 'ready' })).toBe(false);
     expect(play(state, { kind: 'deploy', id: 3, cell: red[1] })).toBe(true);
@@ -157,16 +158,18 @@ test('deployment alternates, accepts only free paired cells and waits for both s
     expect(journalContent(state)).toContain('Высадка');
 });
 
-test('a move commits only that unit; a blocked cell or second move consumes nothing', () => {
+test('TURN-02, MOVE-01: blocked moves and actions by other units leave the activation unchanged', () => {
     const state = position(rockArenaId, { '1:3': 'Титан', '1:2': dummy() }, { '4:3': 'Клык' });
     const [titan, ally, fang] = state.units;
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '3:2') })).toBe(false);
     expect(play(state, { kind: 'move', id: titan.id, cell: ally.cell })).toBe(false);
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '3:3') })).toBe(true);
-    const moved = structuredClone(state);
+    const afterMove = structuredClone(state);
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '2:3') })).toBe(false);
     expect(play(state, { kind: 'end', id: ally.id })).toBe(false);
-    expect(state).toEqual(moved);
+    expect(state).toEqual(afterMove);
+    expect(play(afterMove, { kind: 'end', id: titan.id })).toBe(true);
+    expect(afterMove.turn).toBe(1);
     expect(play(state, { kind: 'attack', id: titan.id, cell: fang.cell })).toBe(true);
     expect(fang.hp).toBe(4);
     expect(state.turn).toBe(1);
@@ -175,7 +178,7 @@ test('a move commits only that unit; a blocked cell or second move consumes noth
     expect(journalContent(state)).toContain('Атака → Клык');
 });
 
-test('AC-03: water allows a shot, rock blocks it, and both allow Impulse in parallel battles', () => {
+test('ATK-01, SK-00: water allows a shot, rock blocks it, and both allow Impulse in parallel battles', () => {
     const water = position(waterArenaId, { '2:2': 'Гром' }, { '4:2': dummy() });
     const rock = position(rockArenaId, { '2:2': 'Гром' }, { '4:2': dummy() });
 
@@ -190,14 +193,14 @@ test('AC-03: water allows a shot, rock blocks it, and both allow Impulse in para
     }
 });
 
-test('a straight attack cannot cross a row boundary or a friendly unit', () => {
+test('ATK-01: a straight attack cannot cross a row boundary or a friendly unit', () => {
     const state = position(waterArenaId, { '3:3': 'Гром', '2:3': dummy() }, { '1:4': dummy(), '1:3': dummy() });
     const attack = targets(state, state.units[0], 'attack');
     expect(attack.has(cellAt(state, '1:4'))).toBe(false);
     expect(attack.has(cellAt(state, '1:3'))).toBe(false);
 });
 
-test('the beacon scores only at round end, with alternating initiative and a five-round cutoff', () => {
+test('TURN-01, SCORE-02: the beacon scores only at round end, with alternating initiative and a five-round cutoff', () => {
     const state = position(waterArenaId, { '2:3': dummy() }, { '5:3': dummy() });
     const arena = getArena(state.arenaId);
     expect(play(state, { kind: 'move', id: 0, cell: arena.beacon })).toBe(true);
@@ -217,13 +220,50 @@ test('the beacon scores only at round end, with alternating initiative and a fiv
     expect(journalContent(state)).toContain('Победа: Шторм · 10 : 0');
 });
 
-test('a tie is possible when nobody scores', () => {
+test('SCORE-02: a tie is possible when nobody scores', () => {
     const state = position(rockArenaId, { '1:3': dummy() }, { '5:3': dummy() });
     for (let i = 0; i < 5 * state.units.length; i++) skip(state);
     expect(state.winner).toBe('draw');
 });
 
-test('a ram removes an enemy from the beacon and spends the next round on cooldown', () => {
+test('SCORE-02: the last beacon points can tie the battle without a sixth round', () => {
+    const state = position(waterArenaId, { '3:3': 'Титан' }, { '5:3': 'Клык' }, { round: 5 });
+    state.score = [2, 4];
+    skip(state);
+    expect(state.score).toEqual([2, 4]);
+    skip(state);
+    expect(state.score).toEqual([4, 4]);
+    expect(state.winner).toBe('draw');
+    expect(state.round).toBe(5);
+    expect(state.units.some(unit => selectable(state, unit))).toBe(false);
+    expect(journalContent(state)).toContain('Ничья · 4 : 4');
+});
+
+test.each([
+    ['free', '4:2', '4:3', 0],
+    ['occupied', '4:3', '3:3', 2]
+] as const)(
+    'SK-PULL, SCORE-02: pull resolves before beacon scoring with the destination %s',
+    (_, blockerCell, targetCell, stormScore) => {
+        const state = position(
+            waterArenaId,
+            { '3:3': 'Титан' },
+            { '5:3': 'Магнит', [blockerCell]: 'Клык' },
+            { round: 2, turn: 1 }
+        );
+        const [titan, magnet, fang] = state.units;
+        expect(play(state, { kind: 'end', id: fang.id })).toBe(true);
+        expect(play(state, { kind: 'end', id: titan.id })).toBe(true);
+        expect(state.score).toEqual([0, 0]);
+        expect(play(state, { kind: 'skill', id: magnet.id, cell: titan.cell })).toBe(true);
+        expect(titan.cell).toBe(cellAt(state, targetCell));
+        expect(titan.hp).toBe(6);
+        expect(state.round).toBe(3);
+        expect(state.score).toEqual([stormScore, 0]);
+    }
+);
+
+test('SK-RAM, SK-00, SCORE-02: a ram removes an enemy from the beacon and spends the next round on cooldown', () => {
     const state = position(waterArenaId, { '1:3': 'Титан' }, { '3:3': dummy({ hp: 6 }) });
     const [titan, enemy] = state.units;
     const arena = getArena(state.arenaId);
@@ -241,10 +281,10 @@ test('a ram removes an enemy from the beacon and spends the next round on cooldo
     expect(play(state, { kind: 'skill', id: titan.id, cell: enemy.cell })).toBe(false);
 });
 
-test('mark and finish combine, awarding a single kill and skipping a destroyed unit', () => {
+test('SK-MARK, SK-FINISH, HP-01: mark and finish combine, awarding a single kill and skipping a destroyed unit', () => {
     const state = position(
         waterArenaId,
-        { '3:3': dummy({ hp: 5 }), '1:1': dummy() },
+        { '3:3': 'Вектор', '1:1': dummy() },
         { '3:4': 'Комета', '4:3': 'Блик' },
         { turn: 1 }
     );
@@ -258,35 +298,82 @@ test('mark and finish combine, awarding a single kill and skipping a destroyed u
     expect(state.winner).toBeNull();
     expect(state.round).toBe(2);
     expect(state.score).toEqual([0, 2]);
+    const journal = journalContent(state)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+    expect(journal).toContain('Добивание → Вектор Вектор: -4 ОЗ · уничтожен');
 });
 
-test('eliminating the last enemies immediately wins even when behind on points', () => {
-    const state = position(waterArenaId, { '2:3': 'Гром' }, { '3:3': 'Клык', '4:3': dummy({ hp: 2 }) });
-    const [gunner, fang] = state.units;
-    state.score[1] = 8;
+test('SK-MARK, SK-FINISH, HP-01: Finish deals five damage to a marked target with enough HP', () => {
+    const state = position(waterArenaId, { '2:3': dummy({ hp: 7 }) }, { '2:4': 'Комета', '3:3': 'Блик' }, { turn: 1 });
+    const [target, comet, flash] = state.units;
+    expect(play(state, { kind: 'skill', id: comet.id, cell: target.cell })).toBe(true);
+    expect(target.hp).toBe(6);
+    skip(state);
+    expect(play(state, { kind: 'skill', id: flash.id, cell: target.cell })).toBe(true);
+    expect(target.hp).toBe(1);
+});
+
+test('SCORE-01, SK-BLAST: elimination wins before the final beacon calculation', () => {
+    const state = position(
+        waterArenaId,
+        { '3:3': 'Гром', '1:1': dummy() },
+        { '4:3': 'Клык', '5:3': dummy({ hp: 2 }) },
+        { round: 5, turn: 1 }
+    );
+    const [gunner, ally, fang, enemy] = state.units;
+    state.score[1] = 6;
     fang.hp = 2;
+    expect(play(state, { kind: 'end', id: fang.id })).toBe(true);
+    expect(play(state, { kind: 'end', id: ally.id })).toBe(true);
+    expect(play(state, { kind: 'end', id: enemy.id })).toBe(true);
     expect(play(state, { kind: 'skill', id: gunner.id, cell: fang.cell })).toBe(true);
     expect(state.winner).toBe(0);
-    expect(state.score).toEqual([4, 8]);
+    expect(state.score).toEqual([4, 6]);
+    expect(state.units.some(unit => selectable(state, unit))).toBe(false);
     const journal = journalContent(state);
     expect(journal).toContain('Импульс → Клык');
     expect(journal.match(/уничтожен</g)).toHaveLength(2);
     expect(journal).toContain('+4 за уничтожение');
-    expect(journal).toContain('Победа: Шторм · 4 : 8');
+    expect(journal).toContain('Победа: Шторм · 4 : 6');
 });
 
-test('journal preserves the mark and actual health changes after repair', () => {
-    const state = position(rockArenaId, { '1:3': 'Титан', '1:5': 'Пульс' }, { '3:3': 'Комета' }, { round: 2, turn: 1 });
-    const [titan, pulse, comet] = state.units;
-    expect(play(state, { kind: 'skill', id: comet.id, cell: titan.cell })).toBe(true);
-    expect(play(state, { kind: 'skill', id: pulse.id, cell: titan.cell })).toBe(true);
+test('SK-REPAIR, SK-FINISH, SK-00: repair blocks Finish and recharges after one round', () => {
+    const state = position(
+        rockArenaId,
+        { '1:3': 'Вектор', '1:5': 'Пульс' },
+        { '3:3': 'Комета', '2:3': 'Блик' },
+        { round: 3, turn: 1 }
+    );
+    const [vector, pulse, comet, flash] = state.units;
+    expect(play(state, { kind: 'skill', id: comet.id, cell: vector.cell })).toBe(true);
+    expect(targets(state, pulse, 'skill').has(vector.cell)).toBe(true);
+    expect(play(state, { kind: 'skill', id: pulse.id, cell: vector.cell })).toBe(true);
+    expect(vector.hp).toBe(5);
+    expect(vector.marked).toBe(false);
+    expect(targets(state, flash, 'skill').has(vector.cell)).toBe(false);
+    expect(play(state, { kind: 'skill', id: flash.id, cell: vector.cell })).toBe(false);
     const journal = journalContent(state);
-    expect(journal).toContain('Раунд 2');
-    expect(journal).toContain('Метка → Титан');
+    expect(journal).toContain('Раунд 3');
+    expect(journal).toContain('Метка → Вектор');
     expect(journal).toContain('-1 ОЗ');
     expect(journal).toContain('метка наложена');
-    expect(journal).toContain('Ремонт → Титан');
+    expect(journal).toContain('Ремонт → Вектор');
     expect(journal).toContain('+1 ОЗ');
     expect(journal).toContain('метка снята');
-    expect(deployment(rockArenaId, [dummy()], [dummy()]).log).toHaveLength(0);
+
+    skip(state);
+    skip(state);
+    expect(state.round).toBe(4);
+    expect(play(state, { kind: 'attack', id: flash.id, cell: vector.cell })).toBe(true);
+    expect(vector.hp).toBeLessThan(vector.maxHp);
+    expect(targets(state, pulse, 'skill').has(vector.cell)).toBe(false);
+    expect(play(state, { kind: 'skill', id: pulse.id, cell: vector.cell })).toBe(false);
+    skip(state);
+    skip(state);
+    skip(state);
+    expect(state.round).toBe(5);
+    expect(targets(state, pulse, 'skill').has(vector.cell)).toBe(true);
+    expect(play(state, { kind: 'skill', id: pulse.id, cell: vector.cell })).toBe(true);
+    expect(vector.hp).toBe(vector.maxHp);
 });
