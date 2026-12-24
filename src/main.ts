@@ -364,13 +364,13 @@ async function act(action: Action) {
 
 function refresh(seen?: number) {
     const fresh = battle.log.slice(seen ?? battle.log.length);
-    if (seen !== undefined && !fresh.length && battle.winner !== null) return;
     if (seen === undefined) boardView?.reset();
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
     mode = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
     render();
     if (spectator && dialog.open && dialog.dataset.unit) inspect(battle.units[Number(dialog.dataset.unit)]);
     drawJournal(seen === undefined);
+    if (seen !== undefined && !fresh.length && battle.winner !== null) return;
     const entry = fresh.length === 1 ? fresh[0] : undefined;
     if (entry) boardView?.animate(entry);
     if (fresh.some(e => e.events.some(event => event.kind === 'RoundStarted')))
