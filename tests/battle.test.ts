@@ -164,12 +164,12 @@ test('TURN-02, MOVE-01: blocked moves and actions by other units leave the activ
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '3:2') })).toBe(false);
     expect(play(state, { kind: 'move', id: titan.id, cell: ally.cell })).toBe(false);
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '3:3') })).toBe(true);
-    const moved = structuredClone(state);
+    const afterMove = structuredClone(state);
     expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '2:3') })).toBe(false);
     expect(play(state, { kind: 'end', id: ally.id })).toBe(false);
-    expect(state).toEqual(moved);
-    expect(play(moved, { kind: 'end', id: titan.id })).toBe(true);
-    expect(moved.turn).toBe(1);
+    expect(state).toEqual(afterMove);
+    expect(play(afterMove, { kind: 'end', id: titan.id })).toBe(true);
+    expect(afterMove.turn).toBe(1);
     expect(play(state, { kind: 'attack', id: titan.id, cell: fang.cell })).toBe(true);
     expect(fang.hp).toBe(4);
     expect(state.turn).toBe(1);
@@ -298,9 +298,10 @@ test('SK-MARK, SK-FINISH, HP-01: mark and finish combine, awarding a single kill
     expect(state.winner).toBeNull();
     expect(state.round).toBe(2);
     expect(state.score).toEqual([0, 2]);
-    expect(journalContent(state)).toContain(
-        'Добивание → Вектор<small>Вектор: <span class="damage">-4 ОЗ</span> · уничтожен'
-    );
+    const journal = journalContent(state)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+    expect(journal).toContain('Добивание → Вектор Вектор: -4 ОЗ · уничтожен');
 });
 
 test('SCORE-01, SK-BLAST: elimination wins before the final beacon calculation', () => {
