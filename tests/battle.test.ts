@@ -281,6 +281,73 @@ test('SK-RAM, SK-00, SCORE-02: a ram removes an enemy from the beacon and spends
     expect(play(state, { kind: 'skill', id: titan.id, cell: enemy.cell })).toBe(false);
 });
 
+test('SK-SWAP: Vector swaps cells with an ally who already acted this round', () => {
+    const state = position(waterArenaId, { '1:1': 'Вектор', '1:2': dummy({ marked: true }) }, { '4:4': dummy() });
+    const [vector, ally, enemy] = state.units;
+    vector.marked = true;
+    const [vectorCell, allyCell] = [vector.cell, ally.cell];
+    expect(play(state, { kind: 'end', id: ally.id })).toBe(true);
+    expect(play(state, { kind: 'end', id: enemy.id })).toBe(true);
+    expect(state.turn).toBe(0);
+    expect(selectable(state, ally)).toBe(false);
+    expect(selectable(state, vector)).toBe(true);
+    expect(targets(state, vector, 'skill').has(ally.cell)).toBe(true);
+    expect(play(state, { kind: 'skill', id: vector.id, cell: ally.cell })).toBe(true);
+    expect(vector.cell).toBe(allyCell);
+    expect(ally.cell).toBe(vectorCell);
+    expect(vector.hp).toBe(5);
+    expect(ally.hp).toBe(5);
+    expect(vector.marked).toBe(true);
+    expect(ally.marked).toBe(true);
+    expect(selectable(state, ally)).toBe(false);
+});
+
+test('SK-DRAIN: a wounded Fang deals 2 to an adjacent enemy and heals 2', () => {
+    const state = position(waterArenaId, { '2:3': dummy() }, { '3:3': 'Клык' }, { turn: 1 });
+    const [enemy, fang] = state.units;
+    fang.hp = 3;
+    expect(play(state, { kind: 'skill', id: fang.id, cell: enemy.cell })).toBe(true);
+    expect(enemy.hp).toBe(3);
+    expect(fang.hp).toBe(5);
+    const journal = journalContent(state)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+    expect(journal).toContain('Поглощение → Манекен');
+    expect(journal).toContain('Манекен: -2 ОЗ');
+    expect(journal).toContain('Клык: +2 ОЗ');
+});
+
+test('SK-DRAIN: Fang at full HP still drains, never overheals, and keeps her own mark', () => {
+    const state = position(waterArenaId, { '2:3': dummy() }, { '3:3': 'Клык' }, { turn: 1 });
+    const [enemy, fang] = state.units;
+    fang.marked = true;
+    expect(play(state, { kind: 'skill', id: fang.id, cell: enemy.cell })).toBe(true);
+    expect(enemy.hp).toBe(3);
+    expect(fang.hp).toBe(6);
+    expect(fang.hp).toBe(fang.maxHp);
+    expect(fang.marked).toBe(true);
+});
+
+test.each([
+    ['rock', rockArenaId, '1:2', '2:2', null],
+    ['field edge', waterArenaId, '4:3', '5:3', null],
+    ['living fighter', waterArenaId, '1:3', '2:3', '3:3']
+] as const)(
+    'SK-RAM: a target behind %s stays in place and takes 3 damage',
+    (_, arenaId, rammerCell, targetCell, blockerCell) => {
+        const state = position(
+            arenaId,
+            { [rammerCell]: dummy({ readyAt: 1 }) },
+            blockerCell ? { [targetCell]: dummy(), [blockerCell]: dummy() } : { [targetCell]: dummy() }
+        );
+        const [rammer, target] = state.units;
+        const targetCellIndex = target.cell;
+        expect(play(state, { kind: 'skill', id: rammer.id, cell: target.cell })).toBe(true);
+        expect(target.cell).toBe(targetCellIndex);
+        expect(target.hp).toBe(2);
+    }
+);
+
 test('SK-MARK, SK-FINISH, HP-01: mark and finish combine, awarding a single kill and skipping a destroyed unit', () => {
     const state = position(
         waterArenaId,
@@ -312,6 +379,21 @@ test('SK-MARK, SK-FINISH, HP-01: Finish deals five damage to a marked target wit
     skip(state);
     expect(play(state, { kind: 'skill', id: flash.id, cell: target.cell })).toBe(true);
     expect(target.hp).toBe(1);
+});
+
+test('SK-MARK, HP-01: a second mark on a marked target deals 3 and keeps the mark', () => {
+    const state = position(waterArenaId, { '3:3': dummy({ hp: 5 }) }, { '3:4': 'Комета' }, { turn: 1 });
+    const [target, comet] = state.units;
+    target.marked = true;
+    expect(play(state, { kind: 'skill', id: comet.id, cell: target.cell })).toBe(true);
+    expect(target.hp).toBe(2);
+    expect(target.marked).toBe(true);
+    const journal = journalContent(state)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ');
+    expect(journal).toContain('-3 ОЗ');
+    expect(journal).not.toContain('метка наложена');
+    expect(journal).not.toContain('метка снята');
 });
 
 test('SCORE-01, SK-BLAST: elimination wins before the final beacon calculation', () => {
