@@ -1,3 +1,4 @@
+import { getArena } from './game/arenas';
 import { play, type Battle } from './game/main';
 import { parseAction } from './webmcp';
 
@@ -9,6 +10,7 @@ export function watch(token: string, battle: Battle, refresh: (before?: Battle) 
         initial = 0,
         paused = false,
         running = false;
+    const arena = getArena(battle.arenaId);
     const replay = location.hash === '#replay';
     async function advance() {
         if (running) return;
@@ -18,7 +20,7 @@ export function watch(token: string, battle: Battle, refresh: (before?: Battle) 
             while (!paused && index < commands.length) {
                 // Join at the live position; only a replay shows earlier moves one by one.
                 const before = index < initial ? undefined : structuredClone(battle);
-                const action = parseAction(commands[index]);
+                const action = parseAction(arena, commands[index]);
                 if (!action || !play(battle, action)) {
                     caption.textContent = 'Ошибка эфира';
                     return;

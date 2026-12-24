@@ -138,6 +138,8 @@ h1 span {
 }
 h1 img {
     width: 47px;
+    /* без auto высота липнет к presentational hint из атрибута width/height */
+    height: auto;
     margin-right: 5px;
 }
 .top button {
@@ -238,6 +240,7 @@ dialog {
 }
 .team img {
     width: 40px;
+    height: auto;
 }
 .team1.team {
     flex-direction: row-reverse;
@@ -383,6 +386,7 @@ small {
 }
 .roster img {
     width: 94%;
+    height: auto;
     margin-bottom: 8%;
 }
 .roster .hp {
@@ -420,6 +424,7 @@ small {
 }
 .portrait img {
     position: absolute;
+    width: auto;
     height: 100%;
     max-height: 176px;
     inset: 0;

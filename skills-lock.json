@@ -14,6 +14,13 @@
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:b54dbd317ce999298768226174d6664b76dc8d2afacc330e543fef9ac62ef75c"
     },
+    "ask-matt": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "e653ea2535f029528ffbc15f3380a530b860c330dcae274199b4132b2adcd877",
+      "skillPath": "skills/engineering/ask-matt/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "audio-and-sound": {
       "computedHash": "d26ea31c6fcbebc260d2413bfbab3cb2c5e31ecc55cd4f097bdf0c652ec052fd",
       "source": "phaser.io",
@@ -28,19 +35,19 @@
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:a5a1504da68955a9621853ac5fcc5cefec1548f335428fe35ed8228e1154a322"
     },
-    "curves-and-paths": {
-      "computedHash": "3da0ef852ec06a75c57b4a1cb7804953c5b85c044bd7e0f1cd20824c41f990f9",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:acb4011554313fbc8e9014732da8f71993316d7ca33603de1beda12cf4299169"
+    "code-review": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "1bcd7a01fbe7aac807def8ae9248b2c30ee8ccf0c4b66971de1b2f44eb8fcd9f",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
-    "custom-rendering": {
-      "computedHash": "fa27f71f5f615d7031c944508383c1af966387d3f0d375a54cf7cff2543f754c",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:ede98cbc0c7d14e246c348fddbc0780976c5cbf0e33dfd1db88757192aef857a"
+    "codebase-design": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
+      "skillPath": "skills/engineering/codebase-design/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "data-manager": {
       "computedHash": "b60b495d4422a6127723158381169da55630adaaa4e01e1289a18d01634663b5",
@@ -48,6 +55,20 @@
       "sourceType": "well-known",
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:facf135f498918a6a8919a661ffd2245f9b7a0dd2038273a8f61ad695e6cdd9c"
+    },
+    "diagnosing-bugs": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "87c78ae966e591f9ceb177789cc5cc9de69277cd26679ffd36ca5300f430d513",
+      "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "domain-modeling": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "0309daaa3e5520b6a1d9c8496bb20284c478748148910730294311ee5690e364",
+      "skillPath": "skills/engineering/domain-modeling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "events-system": {
       "computedHash": "a08c621304c7d52dd08b0e691876dbc6bb543d10a52ad1aa98d2dbde490d4daf",
@@ -91,6 +112,27 @@
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:90a0fba86e28170eebfeacc87c95a6418d0b551ab8c151b1f187aa6626b8db8b"
     },
+    "grill-me": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
+      "skillPath": "skills/productivity/grill-me/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "grill-with-docs": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "02e258f41d210f9b2e7cce9faf62b3c59e8fcebe5d2736369c3cd07d471324f8",
+      "skillPath": "skills/engineering/grill-with-docs/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "grilling": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "d5a97de4772ce8bd340be2870235fe94a0c97ec19cfb33f1d9459d59a9dbbd40",
+      "skillPath": "skills/productivity/grilling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "groups-and-containers": {
       "computedHash": "9bfde66d2b53dd9289b843374f18401ecf00d9ba40a744eaa859af59104f9c88",
       "source": "phaser.io",
@@ -98,19 +140,40 @@
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:eb0dff41d292fe579e276acea412113506ea56caa2864859d2e56389b3970258"
     },
+    "handoff": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "1b0bcb3a4fc86b2fd3ced50146d519ae7a244097b56c9ae5c806e81654fddafb",
+      "skillPath": "skills/productivity/handoff/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "implement": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "abe188a500831f368a485445255512b072da7c136d9be3ff3bc20c23b6109ee8",
+      "skillPath": "skills/engineering/implement/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "implement-spec": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "e7c9931a6b11f437d035be6138870be99e924ff717b5c568e80b4252cf316a2e",
+      "skillPath": "skills/engineering/implement-spec/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "improve-codebase-architecture": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "ba3c687d1f7e318ce14494332edac52d2ee8acc79ed5026b2772ee2fbc4212d3",
+      "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "input-keyboard-mouse-touch": {
       "computedHash": "91a963812304420dfea40b258de7d7ef97226f4af03967215393b3fd2ecdcbe4",
       "source": "phaser.io",
       "sourceType": "well-known",
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:3d185c603815d92423afadba0746dd1c21974d5bbfedad525d8905e29895e0f7"
-    },
-    "lighting": {
-      "computedHash": "ab2141006045aba7c44154be32f94bf5e62fad7040adc8dd74746be7c4eb84b3",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:4c127692239ad082e63c6c727311774d372457614928b4d3732b403a85a34982"
     },
     "loading-assets": {
       "computedHash": "8445ae8b93116e92c7ea981cb336b3a1fa232fdb96ddcc1fd06d6dd3c713c258",
@@ -140,26 +203,33 @@
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:2738597ffe52aafa89c4a6beab05cce33e95cea135b31c639519ba0fc9c73584"
     },
-    "physics-arcade": {
-      "computedHash": "e24523603a6405504cbc3edb4414ea10a3de08631b578a2474e8c4056e9c180b",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:ae1722590ab4d52361645bbab9e38118ddd044e9eeeb5816bdf59ba71c0beeaa"
+    "pr": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "a66195583d0f9323004cdd4da169f93449071f29023671f3e31a916e740f6861",
+      "skillPath": "skills/engineering/pr/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
-    "physics-matter": {
-      "computedHash": "cedc315f4b4df206aca617fa3c612b7f16e4c07dbd3a42f9182916f8cf13963e",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:08dfa2bd4dc654d4bb64ad9543829d5af3a29cb5ad751195b3229472d5df64cd"
+    "prototype": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "3401d13909707b567ebffae8759651699929ab1a4a771b71a2de9730712c6361",
+      "skillPath": "skills/engineering/prototype/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
-    "render-textures": {
-      "computedHash": "ba8bc9d2d1f217b9981a2c5a77146cfb88c86c99cf2c42839e2ea15e566154b2",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:eb5744f488fcf2695508d6f404cbd314b87f961399927ea31a2e74eb1eeb9e0a"
+    "research": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "7662666af51f8b1672ed7d88360d4b82656da21bb7b11c49e956eeb3036b85d5",
+      "skillPath": "skills/engineering/research/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "retro": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "b8a9784599cae6ee8fcb214ae02ed857a1b36503ea1bc82bbe9fd8c149a87aaf",
+      "skillPath": "skills/engineering/retro/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "scale-and-responsive": {
       "computedHash": "ea8648c699e26c90fef8272ada6c56b486e7c5f33d8222eda3f2f14e0f328fb3",
@@ -181,6 +251,20 @@
       "sourceType": "well-known",
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:ff2f5aa022349b172421d4202d865a7190fd3f845abb3f5585b827fd9cd50b9d"
+    },
+    "tdd": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "bffd3030bb0bf970d839dbff3e643492a45932d2a33e61edc8f193f4f69159a1",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "teach": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "6bc7be78af568fde6118b80731e3499ce6a7ee031ecb8c135218dbb26406dee0",
+      "skillPath": "skills/productivity/teach/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "text-and-bitmaptext": {
       "computedHash": "dea3294912c3488fa7090aa990fe5d9285c5214c8eda28ed75a15de97675e77e",
@@ -210,19 +294,40 @@
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:940a908e3e747174ef8a7c49da573a524e316a628a5d55626fd7349b4a57a5d7"
     },
+    "to-questionnaire": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "0bcb2b31a45a3d176daa07c16d6532ee7819b802de081090c3fa856702767b13",
+      "skillPath": "skills/productivity/to-questionnaire/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "to-spec": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "eb934b5eda9523c7853a2741544bd4721ee1bea471f5a04f8397827f67bdbdda",
+      "skillPath": "skills/engineering/to-spec/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "to-tickets": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "47fd8213fdeb06518742443d9acee53deeded22572a88d8528dfca523234503b",
+      "skillPath": "skills/engineering/to-tickets/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "triage": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "4342a07c9ebe0696713ec93a883c46e56503a587a34d824fabab5ca61e3bdfbb",
+      "skillPath": "skills/engineering/triage/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "tweens": {
       "computedHash": "7a6bb507131c9db9c6ac6e6f22a5fdbcfbefe0b3ebff081049226c6972533ba6",
       "source": "phaser.io",
       "sourceType": "well-known",
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:8130381a9d8a2e31720fd3b7a79b5f8954445922d92df9851e3d4e8a5ecb7a5f"
-    },
-    "v3-to-v4-migration": {
-      "computedHash": "100a39250000efa8436b628b6c26bb55b8d394d8f5aa37c16fec6508543eb754",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:b2b558026019c0fe37c17c15acfaff64c574d0f7d9adc25231cdada9ff2a520e"
     },
     "v4-new-features": {
       "computedHash": "7862ef2d51143fe7579fd09262e5d7fc82144c81c5b8bfd26f3c6b5472b0e948",
@@ -231,12 +336,33 @@
       "sourceUrl": "https://phaser.io",
       "wellKnownDigest": "sha256:df601a61c27e55a548008c5f3aed48f9f8aafbdd4266b8f3a1dede95bf3fe81d"
     },
-    "world3d": {
-      "computedHash": "528b33fde8e4a93962072a4cfb94193e877a6c57bb5e3043d9d1b69542a8ae54",
-      "source": "phaser.io",
-      "sourceType": "well-known",
-      "sourceUrl": "https://phaser.io",
-      "wellKnownDigest": "sha256:cc5db6450ee4ae3dddeba87f7abab40b2238d8459838703f59f87ca88fb0b622"
+    "wait-what": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "70c9bf9f5a84b6849760f9492f569d5aa12307a0310323fde5f583144730c26c",
+      "skillPath": "skills/productivity/wait-what/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "wayfinder": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "06a01b840b54691c52a158e4f6da070eb7442743c6c7bb202ad39b5ccf312c10",
+      "skillPath": "skills/engineering/wayfinder/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "wizard": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "54d1fd71fbe6492a4c9ad929804cbccb4ba26564229b47d5b29e321513aced41",
+      "skillPath": "skills/engineering/wizard/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "writing-for-agents": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "e79a2476b2417b228922453478d9505a6b9af19f3a412e560728ce62ed3555ca",
+      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     }
   },
   "version": 2

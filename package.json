@@ -7,9 +7,11 @@
     "repository": "github:Creepypoke/basic-tactics",
     "scripts": {
         "dev": "bun --hot server.ts",
-        "build": "bun build ./index.html --outdir dist --minify --splitting && cp public/*.png dist/ && bun scripts/compress.ts",
+        "build": "bun build ./index.html --outdir dist --minify --splitting && cp public/*.png dist/ && bun scripts/extract-assets.ts && bun scripts/block-render.ts && bun scripts/compress.ts",
         "start": "bun server.ts --production",
         "test": "bun test",
+        "vitals": "bun scripts/vitals.ts",
+        "hooks:install": "bun scripts/install-hooks.ts",
         "check": "bun check",
         "lint": "oxlint --type-aware --type-check",
         "fmt": "bun fmt",
@@ -23,6 +25,7 @@
     },
     "devDependencies": {
         "@types/bun": "^1.5.0",
+        "lighthouse": "^13.9.1",
         "oxlint": "1.98.0",
         "oxlint-tsgolint": "7.1.2000"
     }

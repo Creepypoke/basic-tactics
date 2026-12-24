@@ -1,5 +1,5 @@
 import type { Unit } from './main';
-import { board, distance, passable } from './map';
+import { distance, passable, type Arena } from './map';
 
 export function hit(target: Unit, damage: number) {
     target.hp = Math.max(0, target.hp - damage - (target.marked ? 2 : 0));
@@ -11,8 +11,8 @@ type Skill = {
     text: string;
     range: number;
     ally?: boolean;
-    valid?: (actor: Unit, target: Unit) => boolean;
-    apply: (actor: Unit, target: Unit, living: Unit[]) => void;
+    valid?: (actor: Unit, target: Unit, arena: Arena) => boolean;
+    apply: (actor: Unit, target: Unit, living: Unit[], arena: Arena) => void;
 };
 
 export const skills: Record<string, Skill> = {
@@ -20,9 +20,9 @@ export const skills: Record<string, Skill> = {
         name: 'Таран',
         text: 'Толчок и 1 урон, при столкновении 3',
         range: 1,
-        apply(a, t, living) {
+        apply(a, t, living, arena) {
             const dest = t.cell + (t.cell - a.cell);
-            if (passable(dest) && distance(dest, t.cell) === 1 && !living.some(u => u.cell === dest)) {
+            if (passable(arena, dest) && distance(arena, dest, t.cell) === 1 && !living.some(u => u.cell === dest)) {
                 t.cell = dest;
                 hit(t, 1);
             } else hit(t, 3);
@@ -32,8 +32,8 @@ export const skills: Record<string, Skill> = {
         name: 'Импульс',
         text: '2 урона цели и соседним врагам',
         range: 3,
-        apply(a, t, living) {
-            for (const u of living) if (u.side !== a.side && distance(u.cell, t.cell) <= 1) hit(u, 2);
+        apply(a, t, living, arena) {
+            for (const u of living) if (u.side !== a.side && distance(arena, u.cell, t.cell) <= 1) hit(u, 2);
         }
     },
     swap: {
@@ -88,12 +88,12 @@ export const skills: Record<string, Skill> = {
         name: 'Притяжение',
         text: '1 урон и притяжение на клетку',
         range: 4,
-        valid: (a, t) =>
-            a.cell % board.width === t.cell % board.width ||
-            Math.floor(a.cell / board.width) === Math.floor(t.cell / board.width),
-        apply(a, t, living) {
-            const dest = t.cell + (a.cell - t.cell) / distance(a.cell, t.cell);
-            if (passable(dest) && !living.some(u => u.cell === dest)) t.cell = dest;
+        valid: (a, t, arena) =>
+            a.cell % arena.width === t.cell % arena.width ||
+            Math.floor(a.cell / arena.width) === Math.floor(t.cell / arena.width),
+        apply(a, t, living, arena) {
+            const dest = t.cell + (a.cell - t.cell) / distance(arena, a.cell, t.cell);
+            if (passable(arena, dest) && !living.some(u => u.cell === dest)) t.cell = dest;
             hit(t, 1);
         }
     }
