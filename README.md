@@ -95,7 +95,7 @@ console.log(JSON.parse(await ctx.executeTool(state, {})));
 | ------------------------------- | ---------------------------------------------------------- |
 | `bun install --frozen-lockfile` | Установка зависимостей без изменений `bun.lock`            |
 | `bun run dev`                   | Запуск клиента и сервера в режиме разработки               |
-| `bun run fmt`                   | Форматирование исходников через Oxfmt                      |
+| `bun run fmt`                   | Форматирование исходников через Bun fmt                    |
 | `bun run fmt:check`             | Проверка форматирования без записи                         |
 | `bun run lint`                  | Проверка правил Oxlint и типов TypeScript                  |
 | `bun run check`                 | Строгая проверка TypeScript без генерации файлов           |

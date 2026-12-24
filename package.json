@@ -10,10 +10,10 @@
         "build": "bun build ./index.html --outdir dist --minify --splitting && cp public/*.png dist/ && bun scripts/compress.ts",
         "start": "bun server.ts --production",
         "test": "bun test",
-        "check": "tsc",
+        "check": "bun check",
         "lint": "oxlint --type-aware --type-check",
-        "fmt": "oxfmt",
-        "fmt:check": "oxfmt --check"
+        "fmt": "bun fmt",
+        "fmt:check": "bun fmt --check"
     },
     "dependencies": {
         "@fontsource-variable/golos-text": "^5.3.1",
@@ -23,9 +23,7 @@
     },
     "devDependencies": {
         "@types/bun": "^1.5.0",
-        "oxfmt": "0.83.0",
         "oxlint": "1.98.0",
-        "oxlint-tsgolint": "7.1.2000",
-        "typescript": "~7.1.2"
+        "oxlint-tsgolint": "7.1.2000"
     }
 }
