@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { canReady, newBattle, occupant, play, selectable, squads, targets, type Battle } from '../src/game/main';
+import { applyEvent, type BattleEvent } from '../src/game/events';
 import { getArena } from '../src/game/arenas';
 import { journalContent } from '../src/journal';
 import { cellAt, deployment, dummy, position, rockArenaId, tightArenaId, waterArenaId } from './setup';
@@ -458,4 +459,11 @@ test('SK-REPAIR, SK-FINISH, SK-00: repair blocks Finish and recharges after one 
     expect(targets(state, pulse, 'skill').has(vector.cell)).toBe(true);
     expect(play(state, { kind: 'skill', id: pulse.id, cell: vector.cell })).toBe(true);
     expect(vector.hp).toBe(vector.maxHp);
+});
+
+test('applyEvent rejects an unknown event kind', () => {
+    const state = position(waterArenaId, { '1:3': dummy() }, { '4:3': dummy() });
+    const before = structuredClone(state);
+    expect(() => applyEvent(state, { kind: 'Nonsense' } as unknown as BattleEvent)).toThrow('Unknown event');
+    expect(state).toEqual(before);
 });
