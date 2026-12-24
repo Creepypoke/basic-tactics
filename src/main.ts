@@ -357,27 +357,28 @@ function tap(cell: number) {
 async function act(action: Action) {
     if (!canPlay()) return false;
     if (online) return online.send(action, battle.log.length);
-    const before = structuredClone(battle);
     if (!play(battle, action)) return false;
-    refresh(before);
+    refresh(battle.log.length - 1);
     return true;
 }
 
-function refresh(before?: typeof battle) {
-    if (!before) boardView?.reset();
+function refresh(seen?: number) {
+    const fresh = battle.log.slice(seen ?? battle.log.length);
+    if (seen !== undefined && !fresh.length && battle.winner !== null) return;
+    if (seen === undefined) boardView?.reset();
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
     mode = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
     render();
     if (spectator && dialog.open && dialog.dataset.unit) inspect(battle.units[Number(dialog.dataset.unit)]);
-    drawJournal(!before);
-    if (before && before.winner !== null) return;
-    const entry = before && battle.log[before.log.length];
-    if (before && entry) boardView?.animate(entry, before);
-    if (before && before.round !== battle.round)
+    drawJournal(seen === undefined);
+    const entry = fresh.length === 1 ? fresh[0] : undefined;
+    if (entry) boardView?.animate(entry);
+    if (fresh.some(e => e.events.some(event => event.kind === 'RoundStarted')))
         toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
     clearTimeout(resultTimer);
     if (battle.winner !== null) {
-        if (entry?.kind === 'attack' || entry?.kind === 'skill') resultTimer = window.setTimeout(result, 850);
+        if (entry?.action.kind === 'attack' || entry?.action.kind === 'skill')
+            resultTimer = window.setTimeout(result, 850);
         else result();
     } else if (canPlay() && battle.moved !== null && !targets(battle, active, 'attack').size) {
         toast(
@@ -453,7 +454,7 @@ function join(code: string) {
             return;
         }
         const first = !room;
-        const before = first ? undefined : battle;
+        const seen = first ? undefined : battle.log.length;
         ({ battle, side, connected, code: room } = data);
         if (first) localStorage.setItem('lastRoom', room);
         invite = data.telegram ? `https://t.me/${data.telegram}?startapp=${room}` : `${location.origin}/?room=${room}`;
@@ -463,7 +464,7 @@ function join(code: string) {
             dialog.close();
         if (!connected && (first || dialog.querySelector('[data-btn="copy"]'))) network();
         header();
-        refresh(before);
+        refresh(seen);
     });
     header();
     render();
