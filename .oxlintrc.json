@@ -22,9 +22,36 @@
                     "document",
                     "localStorage",
                     "navigator",
-                    "location"
+                    "location",
+                    "globalThis",
+                    {
+                        "name": "Date",
+                        "message": "nondeterministic: identical actions must produce an identical battle"
+                    }
                 ],
-                "eslint/no-restricted-imports": ["error", { "paths": ["bun", ".."], "patterns": ["../**", "bun:*"] }]
+                "eslint/no-restricted-properties": [
+                    "error",
+                    {
+                        "object": "Math",
+                        "property": "random",
+                        "message": "nondeterministic: identical actions must produce an identical battle"
+                    },
+                    {
+                        "object": "Date",
+                        "property": "now",
+                        "message": "nondeterministic: identical actions must produce an identical battle"
+                    },
+                    {
+                        "object": "performance",
+                        "property": "now",
+                        "message": "nondeterministic: identical actions must produce an identical battle"
+                    }
+                ],
+                "eslint/no-restricted-imports": [
+                    "error",
+                    { "paths": ["bun", ".."], "patterns": ["../**", "bun:*", "node:*"] }
+                ],
+                "typescript/triple-slash-reference": ["error", { "types": "never", "path": "never", "lib": "never" }]
             }
         }
     ]
