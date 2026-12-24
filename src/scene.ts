@@ -1,8 +1,10 @@
 import * as Phaser from 'phaser';
 import { getArena, getArenaMap } from './game/arenas';
+import type { BattleEvent } from './game/events';
 import { squads, type Battle, type Mode, type Unit } from './game/main';
 import { distance, type Arena } from './game/map';
 import { skills } from './game/skills';
+import { summarize } from './summary';
 import { icon } from './icons';
 
 /**
@@ -24,14 +26,14 @@ export type BoardState = { battle: Battle; active: Unit; legal: Set<number>; mod
 
 export type BoardView = {
     sync: (state: BoardState) => void;
-    animate: (entry: Entry, before: Battle) => void;
+    animate: (entry: Entry) => void;
     reset: () => void;
     /** Draws the keyboard focus frame for the a11y mirror; null hides it. */
     focus: (cell: number | null) => void;
 };
 
 type Entry = Battle['log'][number];
-type CastEntry = Extract<Entry, { kind: 'attack' | 'skill' }>;
+type CastEvent = Extract<BattleEvent, { kind: 'Attacked' | 'SkillUsed' }>;
 type UnitView = {
     body: Phaser.GameObjects.Container;
     sprite: Phaser.GameObjects.Image;
@@ -372,17 +374,18 @@ class BattleScene extends Phaser.Scene {
     // ---------- log entry -> effects ----------
 
     /** Animates one log entry on top of the already synced final state. */
-    animate(entry: Entry, before: Battle) {
-        if (!this.state || entry.kind === 'ready' || entry.kind === 'end' || entry.kind === 'flag') return;
+    animate(entry: Entry) {
+        if (!this.state) return;
+        const used = entry.events[0];
         if (this.hooks.reduced()) {
-            if (entry.kind === 'attack' || entry.kind === 'skill') this.castReduced(entry);
+            if (used.kind === 'Attacked' || used.kind === 'SkillUsed') this.castReduced(entry, used);
             return;
         }
-        if (entry.kind === 'move') return this.slide(entry.id, entry.from, entry.to, 0);
-        if (entry.kind === 'deploy') {
-            const v = this.view(before.units[entry.id]);
-            const { x, y } = this.center(entry.to);
-            this.hold(entry.id);
+        if (used.kind === 'Moved') return this.slide(used.id, used.from, used.to, 0);
+        if (used.kind === 'Deployed') {
+            const v = this.view(this.state.battle.units[used.id]);
+            const { x, y } = this.center(used.to);
+            this.hold(used.id);
             v.body.setPosition(x, y - 14).setAlpha(0);
             this.tweens.add({
                 targets: v.body,
@@ -390,20 +393,22 @@ class BattleScene extends Phaser.Scene {
                 alpha: 1,
                 duration: 240,
                 ease: 'Quad.easeOut',
-                onComplete: () => this.release(entry.id)
+                onComplete: () => this.release(used.id)
             });
             return;
         }
-        this.cast(entry, before);
+        if (used.kind === 'Attacked' || used.kind === 'SkillUsed') this.cast(entry, used);
     }
 
-    private castReduced(entry: CastEntry) {
-        for (const eff of entry.effects) {
+    private castReduced(entry: Entry, used: CastEvent) {
+        if (!this.state) return;
+        const { changes, points } = summarize(entry.events);
+        for (const eff of changes) {
             if (!eff.delta) continue;
             this.hooks.beep(eff.delta < 0 ? 105 : 780, 0);
-            this.floatText(eff.to, eff.delta, 0, true);
+            this.floatText(eff.to ?? this.state.battle.units[eff.id].cell, eff.delta, 0, true);
         }
-        if (entry.points) this.floatText(entry.cell, entry.points, 0, true, '#ffd76a');
+        if (points) this.floatText(used.cell, points, 0, true, '#ffd76a');
     }
 
     private slide(id: number, from: number, to: number, delay: number) {
@@ -424,16 +429,17 @@ class BattleScene extends Phaser.Scene {
         });
     }
 
-    private cast(entry: CastEntry, before: Battle) {
-        const actor = before.units[entry.id],
-            target = before.units[entry.target];
-        const skill = entry.kind === 'skill' ? actor.skill : 'attack';
+    private cast(entry: Entry, used: CastEvent) {
+        if (!this.state) return;
+        const actor = this.state.battle.units[used.id];
+        const { changes, points } = summarize(entry.events);
+        const skill = used.kind === 'SkillUsed' ? actor.skill : 'attack';
         const tint = skillColor[skill] ?? 0xd88aff;
-        const range = distance(this.arena, actor.cell, target.cell);
+        const range = distance(this.arena, used.from, used.cell);
         const impact = 110 + range * 28;
-        const from = this.center(actor.cell),
-            to = this.center(target.cell);
-        if (skill !== 'attack') this.label(actor.cell, target.cell, skills[skill].name, tint);
+        const from = this.center(used.from),
+            to = this.center(used.cell);
+        if (skill !== 'attack') this.label(used.from, used.cell, skills[skill].name, tint);
         if (skill !== 'swap') {
             // Melee lunges into the target; ranged units recoil and fire a projectile.
             const reach = range === 1 ? (skill === 'ram' ? 0.62 : 0.34) : -0.04;
@@ -451,23 +457,26 @@ class BattleScene extends Phaser.Scene {
             });
             if (range > 1 || skill === 'pull')
                 this.projectile(skill === 'pull' ? to : from, skill === 'pull' ? from : to, skill, tint, impact);
-            this.skillEffect(skill, from, to, target.cell, tint, impact);
+            this.skillEffect(skill, from, to, used.cell, tint, impact);
         }
-        for (const eff of entry.effects) {
+        for (const eff of changes) {
             const delay = impact + (eff.delta > 0 && skill === 'drain' ? 290 : 0);
-            const dying = eff.delta < 0 && !eff.hp;
-            if (skill === 'swap') this.swapIn(eff.id, eff.to);
-            else if (!dying) this.slide(eff.id, eff.from, eff.to, impact);
+            const cell = this.state.battle.units[eff.id].cell;
+            const effFrom = eff.from ?? cell,
+                effTo = eff.to ?? cell;
+            const dying = eff.destroyed;
+            if (skill === 'swap') this.swapIn(eff.id, effTo);
+            else if (!dying) this.slide(eff.id, effFrom, effTo, impact);
             if (!eff.delta) continue;
             this.hooks.beep(eff.delta < 0 ? 105 : 780, delay);
-            if (dying) this.die(eff.id, eff.from, eff.to, delay);
+            if (dying) this.die(eff.id, effFrom, effTo, delay);
             else if (eff.delta < 0) this.hurt(eff.id, delay);
-            else if (skill === 'drain') this.heal(eff.to, delay);
-            if (eff.delta < 0) this.burst(eff.from, dying ? 0xff642d : 0xffb733, delay, dying);
-            this.floatText(eff.to, eff.delta, delay, false);
+            else if (skill === 'drain') this.heal(effTo, delay);
+            if (eff.delta < 0) this.burst(effFrom, dying ? 0xff642d : 0xffb733, delay, dying);
+            this.floatText(effTo, eff.delta, delay, false);
         }
         // Points float over the cell that was hit, not over the target's unit id.
-        if (entry.points) this.floatText(entry.cell, entry.points, impact + 200, false, '#ffd76a');
+        if (points) this.floatText(used.cell, points, impact + 200, false, '#ffd76a');
     }
 
     private skillEffect(skill: string, from: Point, to: Point, cell: number, tint: number, impact: number) {
