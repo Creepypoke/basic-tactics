@@ -18,7 +18,10 @@ const metrics: [string, (report: Report) => number, (value: number) => string][]
     ['Загрузка, КиБ', audit('total-byte-weight'), v => (v / 1024).toFixed(0)]
 ];
 
-const reports = process.argv.slice(2).map(path => JSON.parse(readFileSync(path, 'utf8')) as Report);
+const reports = process.argv.slice(2).map(path => {
+    const report: Report = JSON.parse(readFileSync(path, 'utf8'));
+    return report;
+});
 if (!reports.length) throw new Error('Укажите JSON-отчёты Lighthouse');
 for (const { runtimeError } of reports) if (runtimeError) throw new Error(runtimeError.message);
 
@@ -27,6 +30,6 @@ console.log(row(['Метрика', 'Медиана', ...reports.map((_, i) => `�
 console.log(row(Array.from({ length: reports.length + 2 }, () => '---')));
 for (const [name, read, format] of metrics) {
     const values = reports.map(read);
-    const median = [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+    const median = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
     console.log(row([name, `**${format(median)}**`, ...values.map(format)]));
 }

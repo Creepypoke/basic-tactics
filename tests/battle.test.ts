@@ -478,6 +478,7 @@ test('SK-REPAIR, SK-FINISH, SK-00: repair blocks Finish and recharges after one 
 test('applyEvent rejects an unknown event kind', () => {
     const state = position(waterArenaId, { '1:3': dummy() }, { '4:3': dummy() });
     const before = structuredClone(state);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Deliberately invalid event kind to verify rejection.
     expect(() => applyEvent(state, { kind: 'Nonsense' } as unknown as BattleEvent)).toThrow('Unknown event');
     expect(state).toEqual(before);
 });
@@ -651,8 +652,11 @@ test('SCORE-02: the fifth round ends the battle after the beacon points and repl
 test('TURN-02: play() rejects events and unknown commands without changing the battle', () => {
     const state = position(waterArenaId, { '1:3': dummy() }, { '4:3': dummy() });
     const before = structuredClone(state);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Deliberately invalid command to verify rejection.
     expect(play(state, { kind: 'Deployed', id: 0, to: 7 } as unknown as Action)).toBe(false);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Deliberately invalid command to verify rejection.
     expect(play(state, { kind: 'RoundStarted', round: 1, side: 0 } as unknown as Action)).toBe(false);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Deliberately invalid command to verify rejection.
     expect(play(state, { kind: 'fly', id: 0, cell: 7 } as unknown as Action)).toBe(false);
     expect(state).toEqual(before);
 });

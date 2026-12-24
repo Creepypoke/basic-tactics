@@ -3,6 +3,9 @@
     "plugins": ["typescript", "unicorn", "import", "oxc"],
     "options": { "typeAware": true },
     "rules": {
+        "typescript/no-explicit-any": "error",
+        "typescript/ban-ts-comment": "error",
+        "unicorn/no-abusive-eslint-disable": "error",
         "typescript/no-floating-promises": "error",
         "typescript/no-misused-promises": "error",
         "typescript/await-thenable": "error",

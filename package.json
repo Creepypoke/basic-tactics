@@ -13,7 +13,7 @@
         "vitals": "bun scripts/vitals.ts",
         "hooks:install": "bun scripts/install-hooks.ts",
         "check": "bun check",
-        "lint": "bun lint --type-aware --type-check",
+        "lint": "bun lint --type-aware --type-check --deny-warnings --report-unused-disable-directives",
         "fmt": "bun fmt",
         "fmt:check": "bun fmt --check"
     },

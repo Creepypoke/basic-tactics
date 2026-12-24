@@ -198,6 +198,7 @@ export function play(state: Battle, action: Action): boolean {
             emit({ kind: 'RoundStarted', round: state.round + 1, side: state.round % 2 });
         }
     }
-    state.log.push({ round, action: kind === 'end' ? { kind, id } : { kind, id, cell }, events });
+    // At this point cell is undefined only for 'end' (checked above), so narrowing by cell keeps the journal shape.
+    state.log.push({ round, action: cell === undefined ? { kind, id } : { kind, id, cell }, events });
     return true;
 }
