@@ -19,6 +19,7 @@ const metrics: [string, (report: Report) => number, (value: number) => string][]
 ];
 
 const reports = process.argv.slice(2).map(path => {
+    // oxlint-disable-next-line typescript/no-unsafe-assignment -- Lighthouse report is external JSON input.
     const report: Report = JSON.parse(readFileSync(path, 'utf8'));
     return report;
 });

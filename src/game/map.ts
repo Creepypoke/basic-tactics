@@ -51,7 +51,9 @@ export function compileArena(map: TiledMap): Arena {
         return type;
     });
     if (tiles.filter(t => t === 'beacon').length !== 1) throw new Error('Expected exactly one beacon');
-    const spawns: Record<string, number> = Object.create(null);
+    // Object.create(null) returns any; drop the prototype separately to keep the type.
+    const spawns: Record<string, number> = {};
+    Object.setPrototypeOf(spawns, null);
     for (const p of points) {
         const x = Math.floor(p.x / tilewidth),
             y = Math.floor(p.y / tileheight);

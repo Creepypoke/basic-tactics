@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
 import { newBattle, play, type Battle } from './src/game/main';
+import { parseCommand, parseJoin } from './src/protocol';
 import { staticResponse } from './src/static';
 
 type Client = { code: string; side: number };
@@ -58,15 +59,16 @@ const server = Bun.serve<Client>({
         },
         message(ws, raw) {
             if (ws.data.side === -2) return;
-            let msg;
+            let msg: unknown;
             try {
                 msg = JSON.parse(String(raw));
             } catch {
                 return ws.close(4000);
             }
             if (!ws.data.code) {
-                if (typeof msg?.key !== 'string' || !/^[a-f0-9]{32}$/.test(msg.key)) return ws.close(4000);
-                let code = msg.code;
+                const join = parseJoin(msg);
+                if (!join) return ws.close(4000);
+                let code = join.code;
                 if (code === '') {
                     do {
                         code = crypto.randomUUID().slice(0, 8).toUpperCase();
@@ -83,10 +85,10 @@ const server = Bun.serve<Client>({
                 }
                 const room = rooms.get(code);
                 if (!room) return ws.close(4004);
-                let side = room.keys.indexOf(msg.key);
+                let side = room.keys.indexOf(join.key);
                 if (side === -1) {
                     if (room.keys.length === 2) return ws.close(4003);
-                    side = room.keys.push(msg.key) - 1;
+                    side = room.keys.push(join.key) - 1;
                 }
                 ws.data = { code, side };
                 const old = room.players[side];
@@ -97,12 +99,14 @@ const server = Bun.serve<Client>({
             }
             const { code, side } = ws.data;
             const room = rooms.get(code);
+            const action = parseCommand(msg);
             if (
+                action &&
                 room &&
                 room.players[side] === ws &&
                 room.players.every(Boolean) &&
                 room.battle.turn === side &&
-                play(room.battle, msg)
+                play(room.battle, action)
             )
                 broadcast(room);
         },
