@@ -8,7 +8,7 @@
 
 ## Быстрый старт
 
-Понадобится [Bun](https://bun.sh/) для установки зависимостей, запуска и сборки. Проверено с Bun 1.4.4.
+Понадобится [Bun](https://bun.sh/) для установки зависимостей, запуска и сборки. Нужен Bun 1.5.0 или новее.
 
 ```sh
 bun install
@@ -98,7 +98,7 @@ console.log(JSON.parse(await ctx.executeTool(state, {})));
 | `bun run dev`                   | Запуск клиента и сервера в режиме разработки               |
 | `bun run fmt`                   | Форматирование исходников через Bun fmt                    |
 | `bun run fmt:check`             | Проверка форматирования без записи                         |
-| `bun run lint`                  | Проверка правил Oxlint и типов TypeScript                  |
+| `bun run lint`                  | Проверка правил Bun lint и типов TypeScript                |
 | `bun run check`                 | Строгая проверка TypeScript без генерации файлов           |
 | `bun test`                      | Тесты правил боя и API агентов через Bun                   |
 | `bun run vitals [URL]`          | Сборка и лабораторная проверка производительности          |
