@@ -1,8 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
-import { getArena } from './src/game/arenas';
 import { newBattle, play, type Battle } from './src/game/main';
-import { coordinate } from './src/game/map';
 import { staticResponse } from './src/static';
 
 type Client = { code: string; side: number };
@@ -16,19 +14,6 @@ type Room = {
 const rooms = new Map<string, Room>();
 const streams = new Map<string, Room>();
 const production = process.argv.includes('--production');
-
-function commands({ battle }: Room) {
-    const arena = getArena(battle.arenaId);
-    return JSON.stringify(
-        battle.log
-            .filter(e => e.kind !== 'flag')
-            .map(e => {
-                if (e.kind === 'ready') return { kind: e.kind };
-                const cell = e.kind === 'end' ? undefined : coordinate(arena, 'to' in e ? e.to : e.cell);
-                return { kind: e.kind, id: e.id, cell };
-            })
-    );
-}
 
 function broadcast(room: Room) {
     room.updated = Date.now();
@@ -44,7 +29,7 @@ function broadcast(room: Room) {
             })
         )
     );
-    if (server.subscriberCount(room.watch)) server.publish(room.watch, commands(room));
+    if (server.subscriberCount(room.watch)) server.publish(room.watch, JSON.stringify(room.battle.log));
 }
 
 const server = Bun.serve<Client>({
@@ -69,7 +54,7 @@ const server = Bun.serve<Client>({
             const room = streams.get(ws.data.code);
             if (!room) return ws.close(4004);
             ws.subscribe(room.watch);
-            ws.send(commands(room));
+            ws.send(JSON.stringify(room.battle.log));
         },
         message(ws, raw) {
             if (ws.data.side === -2) return;
