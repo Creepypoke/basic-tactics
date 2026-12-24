@@ -3,51 +3,9 @@ import { squads, type Battle } from './game/main';
 import { coordinate, type Arena } from './game/map';
 import { skills } from './game/skills';
 import { icon } from './icons';
-import type { BattleEvent } from './game/events';
+import { summarize } from './summary';
 
 type LogEntry = Battle['log'][number];
-type Summary = { from?: number; to?: number; delta: number; mark: number; destroyed: boolean };
-
-function summarize(events: BattleEvent[]) {
-    const byId = new Map<number, Summary>();
-    let points = 0;
-    const summary = (id: number) => {
-        let found = byId.get(id);
-        if (!found) {
-            found = { delta: 0, mark: 0, destroyed: false };
-            byId.set(id, found);
-        }
-        return found;
-    };
-    for (const event of events) {
-        switch (event.kind) {
-            case 'Displaced': {
-                const found = summary(event.id);
-                found.from ??= event.from;
-                found.to = event.to;
-                break;
-            }
-            case 'Damaged':
-                summary(event.id).delta -= event.lost;
-                break;
-            case 'Healed':
-                summary(event.id).delta += event.amount;
-                break;
-            case 'StatusChanged':
-                summary(event.id).mark += event.active ? 1 : -1;
-                break;
-            case 'Destroyed':
-                summary(event.id).destroyed = true;
-                break;
-            case 'PointsAwarded':
-                if (event.reason === 'destroyed') points += event.points;
-                break;
-            default:
-                break;
-        }
-    }
-    return { byId, points };
-}
 
 function describe(arena: Arena, entry: LogEntry, units: Battle['units']) {
     const position = (cell: number) => coordinate(arena, cell) + (cell === arena.beacon ? ' (маяк)' : '');
@@ -67,11 +25,9 @@ function describe(arena: Arena, entry: LogEntry, units: Battle['units']) {
         if (used.kind === 'Attacked' || used.kind === 'SkillUsed') {
             const label = kind === 'attack' ? 'Атака' : skills[units[id].skill].name;
             let text = `${label} → ${units[used.target].name}`;
-            const { byId, points } = summarize(entry.events);
-            for (const u of units) {
-                const found = byId.get(u.id);
-                if (!found) continue;
-                const { from, to, delta, mark, destroyed } = found;
+            const summary = summarize(entry.events);
+            for (const change of summary.changes) {
+                const { from, to, delta, mark, destroyed } = change;
                 const changes = [];
                 if (from !== undefined && to !== undefined && from !== to) changes.push(route(from, to));
                 if (delta)
@@ -80,9 +36,9 @@ function describe(arena: Arena, entry: LogEntry, units: Battle['units']) {
                     );
                 if (destroyed) changes.push('уничтожен');
                 else if (mark) changes.push(mark > 0 ? 'метка наложена' : 'метка снята');
-                text += `<small>${u.name}: ${changes.join(' · ')}</small>`;
+                text += `<small>${units[change.id].name}: ${changes.join(' · ')}</small>`;
             }
-            if (points) text += `<b>+${points} за уничтожение</b>`;
+            if (summary.points) text += `<b>+${summary.points} за уничтожение</b>`;
             return text;
         }
     }
