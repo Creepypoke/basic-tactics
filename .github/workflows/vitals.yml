@@ -1,0 +1,52 @@
+# Замер для просмотра, а не порог: результат в сводке запуска, логе и артефакте. Мерж не блокирует.
+name: Web Vitals
+
+on:
+    push:
+        branches: [main]
+        paths: &runtime
+            - index.html
+            - server.ts
+            - src/**
+            - public/**
+            - scripts/**
+            - package.json
+            - bun.lock
+            - tsconfig.json
+            - .github/workflows/vitals.yml
+    pull_request:
+        paths: *runtime
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    lighthouse:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.4.4
+
+            - run: bun install --frozen-lockfile
+
+            - name: Lighthouse, 3 запуска
+              run: |
+                  mkdir lighthouse
+                  for i in 1 2 3; do
+                      VITALS_JSON_OUTPUT="lighthouse/$i.json" bun run vitals --quiet
+                  done
+
+            - name: Сводка
+              shell: bash
+              run: bun scripts/vitals-summary.ts lighthouse/*.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+            - uses: actions/upload-artifact@v7
+              if: always()
+              with:
+                  name: lighthouse
+                  path: lighthouse/
