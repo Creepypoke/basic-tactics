@@ -28,7 +28,7 @@ updates:
 
     # Версии Bun в Dockerfile (oven/bun) — это образы, не пакеты npm.
     # Тег "1" плавающий, Dependabot его не трогает: для автообновления
-    # runtime Bun закрепите тег, например oven/bun:1.4.4-alpine.
+    # runtime Bun закрепите тег, например oven/bun:1.5.0-alpine.
     - package-ecosystem: docker
       directory: /
       schedule:
@@ -42,7 +42,7 @@ updates:
 
     # GitHub Actions в .github/workflows (actions/checkout, docker/*,
     # oven-sh/setup-bun). Отдельно: bun-version в setup-bun закреплён
-    # вручную (1.4.4) — синхронизируйте его с Dockerfile при обновлении.
+    # вручную (1.5.0) — синхронизируйте его с Dockerfile при обновлении.
     - package-ecosystem: github-actions
       directory: /
       schedule:
