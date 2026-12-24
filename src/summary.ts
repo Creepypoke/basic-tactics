@@ -41,6 +41,6 @@ export function summarize(events: BattleEvent[]) {
                 break;
         }
     }
-    const changes = [...byId.values()].sort((a, b) => a.id - b.id);
+    const changes = [...byId.values()].toSorted((a, b) => a.id - b.id);
     return { changes, points };
 }
