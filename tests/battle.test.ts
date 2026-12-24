@@ -1,37 +1,124 @@
 import { expect, test } from 'bun:test';
-import { canReady, newBattle, occupant, play, selectable, targets, type Battle } from '../src/game/main';
-import { getArena, getArenaMap, registerArena } from '../src/game/arenas';
+import { canReady, newBattle, occupant, play, selectable, squads, targets, type Battle } from '../src/game/main';
+import { getArena } from '../src/game/arenas';
 import { journalContent } from '../src/journal';
-import { deployedBattle } from './setup';
+import { cellAt, deployment, dummy, position, rockArenaId, tightArenaId, waterArenaId } from './setup';
 
 function skip(state: Battle) {
     const unit = state.units.find(u => selectable(state, u))!;
     expect(play(state, { kind: 'end', id: unit.id })).toBe(true);
 }
 
+test('classic: the default squads can deploy in the reference formation and start round one', () => {
+    const state = newBattle();
+    expect(state.arenaId).toBe('classic');
+    expect(state.units.map(u => u.name)).toEqual(squads.flatMap(s => s.units.map(u => u.name)));
+    const { spawns } = getArena(state.arenaId);
+    const positions = squads.flatMap((s, side) =>
+        s.units.map((_, i) => {
+            const name = `${side ? 'b' : 'a'}${i + 1}`;
+            const cell = spawns[name];
+            if (cell === undefined) throw new Error(`Missing reference spawn: ${name}`);
+            return cell;
+        })
+    );
+    for (let i = 0; i < positions.length + squads.length; i++) {
+        if (canReady(state)) {
+            expect(play(state, { kind: 'ready' })).toBe(true);
+        } else {
+            const unit = state.units.find(u => selectable(state, u))!;
+            expect(play(state, { kind: 'deploy', id: unit.id, cell: positions[unit.id] })).toBe(true);
+        }
+    }
+    expect(state.units.map(u => u.cell)).toEqual(positions);
+    expect(state.ready).toEqual([true, true]);
+    expect(state.round).toBe(1);
+    expect(state.turn).toBe(0);
+});
+
+test('a battle requires two populated rosters even when a slot is missing', () => {
+    const roster = [dummy().profile];
+    const missingSide = [roster];
+    missingSide.length = 2;
+    expect(() => newBattle(waterArenaId, missingSide)).toThrow('Expected 1–4 units');
+    const missingUnit = [...roster];
+    missingUnit.length = 2;
+    expect(() => newBattle(waterArenaId, [roster, missingUnit])).toThrow('Invalid unit');
+});
+
+test('newBattle rejects invalid rosters', () => {
+    const unit = dummy().profile;
+    const squad = (size: number) => Array.from({ length: size }, () => unit);
+    const cases: [string, ReturnType<typeof squad>[], RegExp, string?][] = [
+        ['no sides', [], /two squads/],
+        ['one side', [squad(1)], /two squads/],
+        ['three sides', [squad(1), squad(1), squad(1)], /two squads/],
+        ['empty squad', [squad(1), []], /1–4 units/],
+        ['five units', [squad(1), squad(5)], /1–4 units/],
+        ['four units for three cells', [squad(1), squad(4)], /deployment cells/, tightArenaId],
+        ['unknown skill', [squad(1), [{ ...unit, skill: 'missing' }]], /Invalid unit/],
+        ['inherited skill key', [squad(1), [{ ...unit, skill: 'toString' }]], /Invalid unit/]
+    ];
+    for (const stat of ['hp', 'damage', 'range', 'move'])
+        for (const value of [0, 1.5])
+            cases.push([`${stat} ${value}`, [squad(1), [{ ...unit, [stat]: value }]], /Invalid unit/]);
+    for (const [name, rosters, error, arenaId = waterArenaId] of cases) {
+        expect(() => newBattle(arenaId, rosters), name).toThrow(error);
+    }
+    expect(newBattle(tightArenaId, [squad(1), squad(3)]).units).toHaveLength(4);
+});
+
+test('fighters changed in earlier battles do not leak into a new regular battle', () => {
+    const initial = structuredClone(squads);
+    const regular = newBattle();
+    expect(play(regular, { kind: 'deploy', id: 0, cell: getArena(regular.arenaId).zones[0][0] })).toBe(true);
+    for (const unit of regular.units) Object.assign(unit, { hp: unit.hp - 1, marked: true, spent: true, readyAt: 3 });
+
+    const withDummies = position(waterArenaId, { '2:3': 'Титан', '1:1': dummy() }, { '3:3': 'Клык' }, { turn: 1 });
+    const [titan, , fang] = withDummies.units;
+    expect(play(withDummies, { kind: 'attack', id: fang.id, cell: titan.cell })).toBe(true);
+    expect(titan.hp).toBeLessThan(titan.maxHp);
+
+    const fresh = newBattle();
+    expect(fresh.units).toEqual(
+        initial.flatMap((squad, side) =>
+            squad.units.map((unit, i) => ({
+                ...unit,
+                id: side * initial[0].units.length + i,
+                side,
+                cell: -1,
+                maxHp: unit.hp,
+                spent: false,
+                marked: false,
+                readyAt: 1
+            }))
+        )
+    );
+    expect(fresh.log).toEqual([]);
+});
+
 test('a battle with an unknown arena fails explicitly when playing a deployment', () => {
-    const state = { ...newBattle(), arenaId: 'missing-arena' };
-    expect(() => play(state, { kind: 'deploy', id: 0, cell: 2 })).toThrow('Unknown arena: missing-arena');
+    const state = { ...deployment(waterArenaId, [dummy()], [dummy()]), arenaId: 'missing-arena' };
+    expect(() => play(state, { kind: 'deploy', id: 0, cell: 0 })).toThrow('Unknown arena: missing-arena');
 });
 
 test('attempts to edit a registered arena do not change deployment in an ongoing battle', () => {
-    const arenaId = 'deployment-regression';
-    registerArena(arenaId, getArenaMap('classic'));
-    const state = newBattle(arenaId);
+    const state = deployment(rockArenaId, [dummy()], [dummy()]);
     const unit = state.units[0];
-    const arena = getArena(arenaId);
+    const arena = getArena(state.arenaId);
 
     Reflect.set(arena.zones[0], 'length', 0);
     Reflect.set(arena.zones, 0, []);
     Reflect.set(arena, 'zones', [[], []]);
 
-    expect(targets(state, unit, 'deploy').size).toBe(20);
-    expect(play(state, { kind: 'deploy', id: unit.id, cell: 38 })).toBe(true);
+    expect(targets(state, unit, 'deploy').size).toBe(5);
+    expect(play(state, { kind: 'deploy', id: unit.id, cell: cellAt(state, '1:3') })).toBe(true);
 });
 
 test('deployment alternates, accepts only free paired cells and waits for both squads', () => {
-    const state = newBattle();
+    const state = deployment(waterArenaId, [dummy(), dummy()], [dummy(), dummy()]);
     const arena = getArena(state.arenaId);
+    expect(state.units.map(u => u.side)).toEqual([0, 0, 1, 1]);
     expect(state.units.every(u => u.cell === -1)).toBe(true);
     expect(occupant(state, -1)).toBeUndefined();
     const [blue, red] = arena.zones;
@@ -44,75 +131,84 @@ test('deployment alternates, accepts only free paired cells and waits for both s
     expect(play(state, { kind: 'deploy', id: 0, cell: red[0] })).toBe(false);
     expect(play(state, { kind: 'deploy', id: 0, cell: arena.beacon })).toBe(false);
     expect(state.log).toHaveLength(0);
-    expect(play(state, { kind: 'deploy', id: 2, cell: blue[0] })).toBe(true);
+    expect(play(state, { kind: 'deploy', id: 1, cell: blue[0] })).toBe(true);
     expect(play(state, { kind: 'deploy', id: 0, cell: blue[1] })).toBe(false);
-    expect(play(state, { kind: 'deploy', id: 4, cell: red[0] })).toBe(true);
-    expect(play(state, { kind: 'deploy', id: 2, cell: blue[1] })).toBe(false);
-    expect(play(state, { kind: 'deploy', id: 1, cell: blue[0] })).toBe(false);
-    expect(play(state, { kind: 'move', id: 2, cell: blue[1] })).toBe(false);
-    for (const [id, cell] of [
-        [0, blue[1]],
-        [6, red[1]],
-        [1, blue[2]],
-        [5, red[2]],
-        [3, blue[3]]
-    ]) {
-        expect(play(state, { kind: 'deploy', id, cell })).toBe(true);
-    }
+    expect(play(state, { kind: 'deploy', id: 2, cell: red[0] })).toBe(true);
+    expect(play(state, { kind: 'deploy', id: 1, cell: blue[1] })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 0, cell: blue[0] })).toBe(false);
+    expect(play(state, { kind: 'move', id: 1, cell: blue[1] })).toBe(false);
+    expect(play(state, { kind: 'deploy', id: 0, cell: blue[1] })).toBe(true);
     expect(canReady(state)).toBe(true);
     expect(play(state, { kind: 'ready' })).toBe(true);
     expect(state.ready).toEqual([true, false]);
     expect(state.turn).toBe(1);
     expect(play(state, { kind: 'ready' })).toBe(false);
-    expect(play(state, { kind: 'deploy', id: 7, cell: red[3] })).toBe(true);
+    expect(play(state, { kind: 'deploy', id: 3, cell: red[1] })).toBe(true);
     expect(state.round).toBe(0);
-    expect(play(state, { kind: 'end', id: 7 })).toBe(false);
+    expect(play(state, { kind: 'end', id: 3 })).toBe(false);
     expect(play(state, { kind: 'ready' })).toBe(true);
     expect(state.round).toBe(1);
     expect(state.turn).toBe(0);
     expect(state.score).toEqual([0, 0]);
-    expect(occupant(state, blue[0])?.id).toBe(2);
-    expect(state.units.filter(u => selectable(state, u))).toHaveLength(4);
+    expect(occupant(state, blue[0])?.id).toBe(1);
+    expect(state.units.filter(u => selectable(state, u))).toHaveLength(2);
     expect(play(state, { kind: 'ready' })).toBe(false);
     expect(play(state, { kind: 'deploy', id: 0, cell: blue[4] })).toBe(false);
     expect(journalContent(state)).toContain('Высадка');
 });
 
 test('a move commits only that unit; a blocked cell or second move consumes nothing', () => {
-    const state = deployedBattle();
-    expect(play(state, { kind: 'move', id: 0, cell: 29 })).toBe(false); // rock
-    expect(play(state, { kind: 'move', id: 0, cell: 46 })).toBe(false); // ally
-    expect(play(state, { kind: 'move', id: 0, cell: 41 })).toBe(true);
-    expect(play(state, { kind: 'move', id: 0, cell: 40 })).toBe(false);
-    expect(play(state, { kind: 'end', id: 1 })).toBe(false);
-    expect(play(state, { kind: 'attack', id: 0, cell: 42 })).toBe(true);
-    expect(state.units[4].hp).toBe(4);
+    const state = position(rockArenaId, { '1:3': 'Титан', '1:2': dummy() }, { '4:3': 'Клык' });
+    const [titan, ally, fang] = state.units;
+    expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '3:2') })).toBe(false);
+    expect(play(state, { kind: 'move', id: titan.id, cell: ally.cell })).toBe(false);
+    expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '3:3') })).toBe(true);
+    const moved = structuredClone(state);
+    expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '2:3') })).toBe(false);
+    expect(play(state, { kind: 'end', id: ally.id })).toBe(false);
+    expect(state).toEqual(moved);
+    expect(play(state, { kind: 'attack', id: titan.id, cell: fang.cell })).toBe(true);
+    expect(fang.hp).toBe(4);
     expect(state.turn).toBe(1);
     expect(state.log.filter(e => e.round).map(e => e.kind)).toEqual(['move', 'attack']);
-    expect(journalContent(state)).toContain('3:5 → 6:5');
+    expect(journalContent(state)).toContain('1:3 → 3:3 (маяк)');
     expect(journalContent(state)).toContain('Атака → Клык');
 });
 
+test('AC-03: water allows a shot, rock blocks it, and both allow Impulse in parallel battles', () => {
+    const water = position(waterArenaId, { '2:2': 'Гром' }, { '4:2': dummy() });
+    const rock = position(rockArenaId, { '2:2': 'Гром' }, { '4:2': dummy() });
+
+    for (const [state, canShoot] of [
+        [water, true],
+        [rock, false],
+        [water, true]
+    ] as const) {
+        const [gunner, enemy] = state.units;
+        expect(targets(state, gunner, 'attack').has(enemy.cell)).toBe(canShoot);
+        expect(targets(state, gunner, 'skill').has(enemy.cell)).toBe(true);
+    }
+});
+
 test('a straight attack cannot cross a row boundary or a friendly unit', () => {
-    const state = deployedBattle();
-    const gunner = state.units[1];
-    gunner.cell = 40;
-    state.units[4].cell = 45;
-    expect(targets(state, gunner, 'attack').has(45)).toBe(false);
-    state.units[4].cell = 37;
-    expect(targets(state, gunner, 'attack').has(37)).toBe(false);
+    const state = position(waterArenaId, { '3:3': 'Гром', '2:3': dummy() }, { '1:4': dummy(), '1:3': dummy() });
+    const attack = targets(state, state.units[0], 'attack');
+    expect(attack.has(cellAt(state, '1:4'))).toBe(false);
+    expect(attack.has(cellAt(state, '1:3'))).toBe(false);
 });
 
 test('the beacon scores only at round end, with alternating initiative and a five-round cutoff', () => {
-    const state = deployedBattle();
+    const state = position(waterArenaId, { '2:3': dummy() }, { '5:3': dummy() });
     const arena = getArena(state.arenaId);
     expect(play(state, { kind: 'move', id: 0, cell: arena.beacon })).toBe(true);
-    for (let i = 0; i < 7; i++) skip(state);
+    skip(state);
     expect(state.score).toEqual([0, 0]);
     skip(state);
-    expect(state.turn).toBe(1);
     expect(state.score).toEqual([2, 0]);
-    for (let i = 0; i < 32; i++) skip(state);
+    for (const firstSide of [1, 0, 1, 0]) {
+        expect(state.turn).toBe(firstSide);
+        for (let i = 0; i < state.units.length; i++) skip(state);
+    }
     expect(state.round).toBe(5);
     expect(state.score).toEqual([10, 0]);
     expect(state.winner).toBe(0);
@@ -122,49 +218,54 @@ test('the beacon scores only at round end, with alternating initiative and a fiv
 });
 
 test('a tie is possible when nobody scores', () => {
-    const state = deployedBattle();
-    for (let i = 0; i < 40; i++) skip(state);
+    const state = position(rockArenaId, { '1:3': dummy() }, { '5:3': dummy() });
+    for (let i = 0; i < 5 * state.units.length; i++) skip(state);
     expect(state.winner).toBe('draw');
 });
 
 test('a ram removes an enemy from the beacon and spends the next round on cooldown', () => {
-    const state = deployedBattle();
+    const state = position(waterArenaId, { '1:3': 'Титан' }, { '3:3': dummy({ hp: 6 }) });
+    const [titan, enemy] = state.units;
     const arena = getArena(state.arenaId);
-    state.units[4].cell = arena.beacon;
-    play(state, { kind: 'move', id: 0, cell: 39 });
-    expect(play(state, { kind: 'skill', id: 0, cell: 40 })).toBe(true);
-    expect(state.units[4].cell).toBe(41);
-    expect(journalContent(state)).toContain('5:5 (маяк) → 6:5');
-    for (let i = 0; i < 8; i++) skip(state);
+    expect(play(state, { kind: 'move', id: titan.id, cell: cellAt(state, '2:3') })).toBe(true);
+    expect(play(state, { kind: 'skill', id: titan.id, cell: arena.beacon })).toBe(true);
+    expect(enemy.cell).toBe(cellAt(state, '4:3'));
+    expect(enemy.hp).toBe(5);
+    expect(journalContent(state)).toContain('3:3 (маяк) → 4:3');
+    skip(state);
+    expect(state.round).toBe(2);
     expect(state.score).toEqual([0, 0]);
-    state.units[4].cell = arena.beacon;
-    expect(play(state, { kind: 'skill', id: 0, cell: 40 })).toBe(false);
+    expect(play(state, { kind: 'move', id: enemy.id, cell: arena.beacon })).toBe(true);
+    expect(play(state, { kind: 'end', id: enemy.id })).toBe(true);
+    expect(targets(state, titan, 'attack').has(enemy.cell)).toBe(true);
+    expect(play(state, { kind: 'skill', id: titan.id, cell: enemy.cell })).toBe(false);
 });
 
 test('mark and finish combine, awarding a single kill and skipping a destroyed unit', () => {
-    const state = deployedBattle();
-    state.turn = 1;
-    state.units[2].cell = 40;
-    state.units[5].cell = 49;
-    state.units[6].cell = 41;
-    expect(play(state, { kind: 'skill', id: 5, cell: 40 })).toBe(true);
-    skip(state);
-    expect(play(state, { kind: 'skill', id: 6, cell: 40 })).toBe(true);
-    expect(state.units[2].hp).toBe(0);
-    for (let i = 0; i < 4; i++) skip(state);
+    const state = position(
+        waterArenaId,
+        { '3:3': dummy({ hp: 5 }), '1:1': dummy() },
+        { '3:4': 'Комета', '4:3': 'Блик' },
+        { turn: 1 }
+    );
+    const [target, ally, comet, flash] = state.units;
+    expect(play(state, { kind: 'skill', id: comet.id, cell: target.cell })).toBe(true);
+    expect(target.hp).toBe(4);
+    expect(target.marked).toBe(true);
+    expect(play(state, { kind: 'end', id: ally.id })).toBe(true);
+    expect(play(state, { kind: 'skill', id: flash.id, cell: target.cell })).toBe(true);
+    expect(target.hp).toBe(0);
+    expect(state.winner).toBeNull();
     expect(state.round).toBe(2);
     expect(state.score).toEqual([0, 2]);
 });
 
 test('eliminating the last enemies immediately wins even when behind on points', () => {
-    const state = deployedBattle();
+    const state = position(waterArenaId, { '2:3': 'Гром' }, { '3:3': 'Клык', '4:3': dummy({ hp: 2 }) });
+    const [gunner, fang] = state.units;
     state.score[1] = 8;
-    state.units[1].cell = 39;
-    state.units[4].cell = 40;
-    state.units[5].cell = 41;
-    state.units[4].hp = state.units[5].hp = 2;
-    state.units[6].hp = state.units[7].hp = 0;
-    expect(play(state, { kind: 'skill', id: 1, cell: 40 })).toBe(true);
+    fang.hp = 2;
+    expect(play(state, { kind: 'skill', id: gunner.id, cell: fang.cell })).toBe(true);
     expect(state.winner).toBe(0);
     expect(state.score).toEqual([4, 8]);
     const journal = journalContent(state);
@@ -175,18 +276,17 @@ test('eliminating the last enemies immediately wins even when behind on points',
 });
 
 test('journal preserves the mark and actual health changes after repair', () => {
-    const state = deployedBattle();
-    state.turn = 1;
-    state.units[5].cell = 40;
-    state.units[3].cell = 56;
-    expect(play(state, { kind: 'skill', id: 5, cell: 38 })).toBe(true);
-    expect(play(state, { kind: 'skill', id: 3, cell: 38 })).toBe(true);
+    const state = position(rockArenaId, { '1:3': 'Титан', '1:5': 'Пульс' }, { '3:3': 'Комета' }, { round: 2, turn: 1 });
+    const [titan, pulse, comet] = state.units;
+    expect(play(state, { kind: 'skill', id: comet.id, cell: titan.cell })).toBe(true);
+    expect(play(state, { kind: 'skill', id: pulse.id, cell: titan.cell })).toBe(true);
     const journal = journalContent(state);
+    expect(journal).toContain('Раунд 2');
     expect(journal).toContain('Метка → Титан');
     expect(journal).toContain('-1 ОЗ');
     expect(journal).toContain('метка наложена');
     expect(journal).toContain('Ремонт → Титан');
     expect(journal).toContain('+1 ОЗ');
     expect(journal).toContain('метка снята');
-    expect(newBattle().log).toHaveLength(0);
+    expect(deployment(rockArenaId, [dummy()], [dummy()]).log).toHaveLength(0);
 });
