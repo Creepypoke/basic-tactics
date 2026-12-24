@@ -23,6 +23,8 @@ function testArena(arenaId: string, rows: string[]) {
 
 export const waterArena = testArena('test-water', ['.....', '..~..', '..B..', '.....', '.....']);
 export const rockArena = testArena('test-rock', ['.....', '..#..', '..B..', '.....', '.....']);
+// Only three cells per side have a grass counterpart after a half-turn.
+export const tightArena = testArena('test-tight', ['#....', '#....', '..B..', '.....', '.....']);
 
 type DummyOptions = Partial<
     Pick<Unit, 'hp' | 'maxHp' | 'move' | 'damage' | 'range' | 'skill' | 'marked' | 'spent' | 'readyAt'>
@@ -52,17 +54,17 @@ export function dummy({
     };
 }
 
-type Fighter = string | ReturnType<typeof dummy>;
+type UnitSource = string | ReturnType<typeof dummy>;
 
-function resolveFighter(fighter: Fighter) {
-    if (typeof fighter !== 'string') return fighter;
-    const profile = squads.flatMap(s => s.units).find(u => u.name === fighter);
-    if (!profile) throw new Error(`Unknown fighter: ${fighter}`);
+function resolveUnit(source: UnitSource) {
+    if (typeof source !== 'string') return source;
+    const profile = squads.flatMap(s => s.units).find(u => u.name === source);
+    if (!profile) throw new Error(`Unknown fighter: ${source}`);
     return { profile, initial: {} };
 }
 
-export function deployment(arenaId: string, storm: Fighter[], spark: Fighter[]) {
-    const rosters = [storm.map(resolveFighter), spark.map(resolveFighter)];
+export function deployment(arenaId: string, storm: UnitSource[], spark: UnitSource[]) {
+    const rosters = [storm.map(resolveUnit), spark.map(resolveUnit)];
     const state = newBattle(
         arenaId,
         rosters.map(roster => roster.map(fighter => fighter.profile))
@@ -71,17 +73,17 @@ export function deployment(arenaId: string, storm: Fighter[], spark: Fighter[]) 
     return state;
 }
 
-export function cell(state: Battle, label: string) {
+export function cellAt(state: Battle, label: string) {
     const arena = getArena(state.arenaId);
-    const index = arena.tiles.findIndex((_, i) => coordinate(arena, i) === label);
-    if (index < 0) throw new Error(`Outside arena: ${label}`);
-    return index;
+    const cell = arena.tiles.findIndex((_, i) => coordinate(arena, i) === label);
+    if (cell < 0) throw new Error(`Outside arena: ${label}`);
+    return cell;
 }
 
 export function position(
     arenaId: string,
-    storm: Record<string, Fighter>,
-    spark: Record<string, Fighter>,
+    storm: Record<string, UnitSource>,
+    spark: Record<string, UnitSource>,
     { round = 1, turn = 0 } = {}
 ) {
     const state = deployment(arenaId, Object.values(storm), Object.values(spark));
@@ -92,11 +94,11 @@ export function position(
     state.ready = [true, true];
     for (const unit of state.units) {
         const label = labels[unit.id];
-        const index = cell(state, label);
-        if (!passable(arena, index) || (unit.hp > 0 && occupant(state, index))) {
+        const cell = cellAt(state, label);
+        if (!passable(arena, cell) || (unit.hp > 0 && occupant(state, cell))) {
             throw new Error(`Invalid position: ${label}`);
         }
-        unit.cell = index;
+        unit.cell = cell;
     }
     return state;
 }
