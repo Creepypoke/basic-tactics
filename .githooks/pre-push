@@ -1,3 +1,6 @@
 #!/bin/sh
 set -e
-bun scripts/vitals-gate.ts push
+bun run fmt:check
+bun run lint
+bun run check
+bun test
