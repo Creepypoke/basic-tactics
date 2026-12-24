@@ -8,4 +8,4 @@ if (hooksPath && hooksPath !== '.githooks') {
 }
 const result = spawnSync('git', ['config', '--local', 'core.hooksPath', '.githooks'], { stdio: 'inherit' });
 if (result.status !== 0) throw new Error('Не удалось установить Git hooks');
-console.log('Git hook pre-push установлен для этого репозитория');
+console.log('Git hooks pre-commit и pre-push установлены для этого репозитория');

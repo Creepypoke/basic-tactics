@@ -24,6 +24,18 @@ function serious(audit: Audit | undefined) {
     );
 }
 
+/** Индекс запуска с медианным LCP: он сильнее других метрик скачет между запусками одной и той же сборки. */
+export function medianRun(reports: Report[]): number {
+    const runs = reports.map((report, index) => {
+        if (report.runtimeError) throw new Error('Lighthouse сообщил об ошибке выполнения');
+        const lcp = report.audits['largest-contentful-paint']?.numericValue;
+        if (lcp === undefined || !Number.isFinite(lcp)) throw new Error('В отчёте отсутствует метрика LCP');
+        return { index, lcp };
+    });
+    runs.sort((left, right) => left.lcp - right.lcp);
+    return runs[Math.floor(runs.length / 2)].index;
+}
+
 export function regressions(base: Report, current: Report): string[] {
     if (base.runtimeError || current.runtimeError) throw new Error('Lighthouse сообщил об ошибке выполнения');
     if (base.lighthouseVersion !== current.lighthouseVersion)

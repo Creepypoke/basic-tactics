@@ -103,7 +103,7 @@ console.log(JSON.parse(await ctx.executeTool(state, {})));
 | `bun test`                       | Тесты правил боя и API агентов через Bun                   |
 | `bun run vitals [URL]`           | Сборка и лабораторная проверка производительности          |
 | `bun run vitals:record [коммит]` | Сохранение отчёта Lighthouse для истории                   |
-| `bun run hooks:install`          | Установка проверки перед Git push                          |
+| `bun run hooks:install`          | Установка проверок Git                                     |
 | `bun run build`                  | Сборка браузерного клиента в `dist/`                       |
 | `bun run start`                  | Запуск Bun-сервера с готовым клиентом и WebSocket на `/ws` |
 
@@ -113,7 +113,7 @@ console.log(JSON.parse(await ctx.executeTool(state, {})));
 
 Это лабораторная проверка загрузки, а не данные реальных пользователей: Lighthouse не измеряет INP без взаимодействий. Для оценки Core Web Vitals нужны полевые LCP, INP и CLS на 75-м процентиле посещений отдельно для мобильных и настольных устройств. Дополнительно проверяйте отзывчивость во время игры в Chrome DevTools.
 
-После `bun install` выполните `bun run hooks:install`, чтобы перед `git push` проверять коммиты и производительность. История отчётов, правила сравнения и порядок сохранения описаны в [docs/lighthouse/README.md](docs/lighthouse/README.md).
+После `bun install` выполните `bun run hooks:install`, чтобы проверять коммиты и производительность. Если коммит меняет рантайм сборки, hook перед коммитом измеряет Lighthouse и добавляет отчёт в этот же коммит. Перед `git push` отчёт сравнивается с базой. История отчётов, правила сравнения и порядок сохранения описаны в [docs/lighthouse/README.md](docs/lighthouse/README.md).
 
 ## Telegram Mini App
 

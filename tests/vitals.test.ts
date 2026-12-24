@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { regressions, type Report } from '../scripts/vitals-compare';
+import { medianRun, regressions, type Report } from '../scripts/vitals-compare';
 
 function report(): Report {
     return {
@@ -13,6 +13,17 @@ function report(): Report {
         }
     };
 }
+
+test('median run is chosen by LCP and rejects broken reports', () => {
+    const runs = [3913, 935, 2848].map(numericValue => {
+        const run = report();
+        run.audits['largest-contentful-paint'].numericValue = numericValue;
+        return run;
+    });
+    expect(medianRun(runs)).toBe(2);
+    delete runs[0].audits['largest-contentful-paint'].numericValue;
+    expect(() => medianRun(runs)).toThrow('LCP');
+});
 
 describe('Lighthouse regression gate', () => {
     test('accepts small changes and existing serious recommendations', () => {
