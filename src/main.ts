@@ -26,7 +26,6 @@ import { journalContent } from './journal';
 import { connect, turnStatus } from './online';
 import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
-import { watch } from './live';
 
 const $ = (query: string) => document.querySelector<HTMLElement>(query)!;
 const field = $('#board');
@@ -527,16 +526,7 @@ async function handleClick(event: MouseEvent) {
             beep(560);
             return header();
         case 'help':
-            return modal(
-                'Правила боя',
-                `
-            <p>Сначала высадите бойцов по очереди, по одному в своей зоне. Выберите портрет и подсвеченную клетку. После последнего бойца нажмите <b>Готов</b>. Бой начнётся, когда подтвердят оба игрока.</p>
-            <p>Вдвоём на одном экране или по сети. За <b>5 раундов</b> наберите больше очков или уничтожьте весь отряд соперника. При равном счёте — ничья.</p>
-            <p><b>+2</b> за каждого уничтоженного врага. <b>+2</b> за бойца на золотом маяке в конце раунда.</p>
-            <p>Ходите по очереди каждым бойцом один раз за раунд. Выберите портрет, затем подсвеченную клетку. Перемещение необязательно. После него нельзя сменить бойца.</p>
-            <p>Атака бьёт по прямой до первой скалы или бойца. Навыки действуют сквозь препятствия. Расстояние считается без диагоналей. Притяжение работает только по прямой. После применения навык недоступен один раунд.</p>
-            <p>Атака или навык завершают ход. «Завершить ход» пропускает действие бойца. Коснитесь выбранного бойца или противника, чтобы узнать подробности.</p>`
-            );
+            return showRules();
         case 'reset':
             return modal(
                 'Начать заново?',
@@ -578,6 +568,27 @@ async function handleClick(event: MouseEvent) {
     }
 }
 
+async function showRules() {
+    try {
+        const { rulesText } = await import('./rules');
+        modal('Правила боя', rulesText);
+    } catch (error) {
+        console.error(error);
+        toast('Не удалось загрузить правила');
+    }
+}
+
+// Only viewers need the broadcast code: loading it on demand keeps the main script within the first TCP window.
+async function watchLive(token: string) {
+    try {
+        const { watch } = await import('./live');
+        watch(token, battle, refresh);
+    } catch (error) {
+        console.error(error);
+        $('#live').textContent = 'Ошибка эфира';
+    }
+}
+
 header();
 render();
 // Agents must keep their tools even if the canvas cannot start (no WebGL/Canvas, headless).
@@ -586,5 +597,5 @@ void mountBoard();
 if (launch.isTelegram) initTelegram();
 if (live !== null) {
     if (wide.matches) openJournal();
-    watch(live, battle, refresh);
+    void watchLive(live);
 } else if (launch.room) join(launch.room);
