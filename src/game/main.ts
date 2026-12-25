@@ -1,7 +1,8 @@
 import squads from './squads.json';
 import { defaultArenaId, getArena } from './arenas';
+import { at } from './at';
 import { adjacent, distance, passable } from './map';
-import { hit, skills } from './skills';
+import { getSkill, hit, skills } from './skills';
 import { applyEvent, type BattleEvent, type Emit } from './events';
 
 export { squads };
@@ -36,7 +37,7 @@ export function newBattle(arenaId = defaultArenaId, rosters = squads.map(s => s.
     if (rosters.length !== 2) throw new Error('Expected two squads');
     for (const [side, roster] of rosters.entries()) {
         if (!roster?.length || roster.length > 4) throw new Error('Expected 1–4 units');
-        if (arena.zones[side].length < roster.length) throw new Error('Not enough deployment cells');
+        if (at(arena.zones, side).length < roster.length) throw new Error('Not enough deployment cells');
         for (const unit of roster) {
             if (!unit) throw new Error('Invalid unit: missing roster entry');
             if (
@@ -88,7 +89,7 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
     if (!selectable(state, u)) return cells;
     if (state.round === 0) {
         if (mode === 'deploy')
-            for (const cell of arena.zones[u.side]) {
+            for (const cell of at(arena.zones, u.side)) {
                 if (!occupant(state, cell)) cells.add(cell);
             }
         return cells;
@@ -131,7 +132,7 @@ export function targets(state: Battle, u: Unit, mode: Mode) {
         }
         case 'skill': {
             if (u.readyAt <= state.round) {
-                const skill = skills[u.skill];
+                const skill = getSkill(u.skill);
                 for (const t of state.units) {
                     if (!t.hp || (t.side === u.side) !== !!skill.ally || distance(arena, u.cell, t.cell) > skill.range)
                         continue;
@@ -204,7 +205,7 @@ export function play(state: Battle, action: Action): boolean {
                         cell,
                         readyAt: state.round + 2
                     });
-                    skills[actor.skill].apply(actor, target, living, arena, emit);
+                    getSkill(actor.skill).apply(actor, target, living, arena, emit);
                 }
                 for (const u of living)
                     if (!u.hp)
@@ -228,7 +229,8 @@ export function play(state: Battle, action: Action): boolean {
         const owner = occupant(state, arena.beacon);
         if (owner) emit({ kind: 'PointsAwarded', side: owner.side, points: 2, reason: 'beacon', id: owner.id });
         if (state.round === rounds) {
-            const [a, b] = state.score;
+            const a = at(state.score, 0);
+            const b = at(state.score, 1);
             emit({ kind: 'BattleEnded', winner: a === b ? 'draw' : a > b ? 0 : 1 });
         } else {
             emit({ kind: 'RoundStarted', round: state.round + 1, side: state.round % 2 });

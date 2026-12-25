@@ -3,6 +3,7 @@ import '@fontsource/russo-one/cyrillic-400.css';
 import '@fontsource/press-start-2p/latin-400.css';
 import '@fontsource-variable/golos-text';
 import './style.css';
+import { at } from './game/at';
 import { getArena } from './game/arenas';
 import {
     canReady,
@@ -18,7 +19,7 @@ import {
     type Unit
 } from './game/main';
 import { coordinate, passable } from './game/map';
-import { skills } from './game/skills';
+import { getSkill } from './game/skills';
 import type { BoardView } from './scene';
 import { icon } from './icons';
 import { journalContent } from './journal';
@@ -36,7 +37,7 @@ const wide = matchMedia('(min-width: 1180px)');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
-let active = battle.units[0];
+let active = at(battle.units, 0);
 let mode: Mode = 'deploy';
 const launch = readTelegramLaunch(location.search, location.hash);
 const live = new URLSearchParams(location.search).get('live');
@@ -79,8 +80,8 @@ function header() {
             ${icon('journal')}<span>Журнал</span></button>`;
     if (spectator) {
         $('header').innerHTML = `<div class="top broadcast">
-            <strong class="team0">${squads[0].name}</strong><span id="live">Связь…</span>
-            <strong class="team1">${squads[1].name}</strong>
+            <strong class="team0">${at(squads, 0).name}</strong><span id="live">Связь…</span>
+            <strong class="team1">${at(squads, 1).name}</strong>
             <button id="pause">Пауза</button>${journalButton}</div>`;
         return;
     }
@@ -179,20 +180,20 @@ function drawField() {
         deploy: `высадить: ${active.name}`,
         move: 'переместиться',
         attack: 'атаковать',
-        skill: `применить навык «${skills[active.skill].name}»`
+        skill: `применить навык «${getSkill(active.skill).name}»`
     }[mode];
     // Canvas rendering lives in the Phaser scene; this mirror keeps the
     // screen-reader/keyboard surface equivalent to the old DOM grid.
     a11yCells.forEach((el, cell) => {
         const u = occupant(battle, cell);
         const target = legal.has(cell) && canPlay();
-        const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[arena.tiles[cell]];
+        const terrain = { grass: 'Трава', rock: 'Скала', water: 'Вода', beacon: 'Маяк' }[at(arena.tiles, cell)];
         const zone = battle.round === 0 ? arena.zones.findIndex(zoneCells => zoneCells.includes(cell)) : -1;
         el.setAttribute(
             'aria-label',
             `${terrain} ${coordinate(arena, cell)}` +
-                (zone < 0 ? '' : `, зона высадки: ${squads[zone].name}`) +
-                (u ? `, ${squads[u.side].name}, ${u.name}, ${u.hp} ОЗ` : '') +
+                (zone < 0 ? '' : `, зона высадки: ${at(squads, zone).name}`) +
+                (u ? `, ${at(squads, u.side).name}, ${u.name}, ${u.hp} ОЗ` : '') +
                 (target ? `, ${action}` : '') +
                 (u?.marked ? ', метка' : '') +
                 (u?.spent && battle.round ? ', уже ходил' : '') +
@@ -208,7 +209,7 @@ function drawScore() {
         const placed = squad.filter(u => u.cell >= 0).length;
         const value = battle.round ? battle.score[id] : battle.ready[id] ? 'Готов' : `${placed}/${squad.length}`;
         return `<div class="team team${id}"><img alt="" src="/crest${id}.png" width="24" height="24">
-            ${squads[id].name}<strong>${value}</strong></div>`;
+            ${at(squads, id).name}<strong>${value}</strong></div>`;
     }
     $('.score').classList.toggle('deploying', !battle.round);
     if (!battle.round) {
@@ -224,10 +225,10 @@ function drawScore() {
 function drawPanel() {
     const u = active,
         team = battle.units.filter(t => t.side === battle.turn);
-    const skill = skills[u.skill];
+    const skill = getSkill(u.skill);
     const owner = occupant(battle, getArena(battle.arenaId).beacon);
     const moves = battle.moved === null;
-    const ready = skill && u.readyAt <= battle.round;
+    const ready = u.readyAt <= battle.round;
     const over = battle.winner !== null;
     const action = (key: Mode, label: string, info: string, enabled = true) => `
         <button class="action ${key}" data-btn="${key}" aria-pressed="${mode === key}"
@@ -244,7 +245,7 @@ function drawPanel() {
             ? canPlay()
                 ? 'Ваш ход'
                 : 'Ход соперника'
-            : `Ход: ${squads[battle.turn].name}`;
+            : `Ход: ${at(squads, battle.turn).name}`;
     const roster = `
         <div class="turn"><i></i>${status}
             <small>${spectator ? 'Просмотр' : online ? `Вы: ${squads[side]?.name ?? '…'}` : 'Локальный PvP'}</small>
@@ -278,7 +279,7 @@ function drawPanel() {
             ${online && !connected ? '<button class="gold end" data-btn="network">Комната</button>' : ''}
             </section>
             <div class="panel goal">${icon('flag')}<div>${battle.round ? 'Контроль маяка' : 'Высадка по очереди'}
-            <small>${battle.round ? (owner ? `${squads[owner.side].name} удерживает маяк` : 'Маяк свободен') : 'По одному бойцу за ход'}</small></div></div>`;
+            <small>${battle.round ? (owner ? `${at(squads, owner.side).name} удерживает маяк` : 'Маяк свободен') : 'По одному бойцу за ход'}</small></div></div>`;
         return;
     }
     $('aside').innerHTML = `
@@ -294,7 +295,7 @@ function drawPanel() {
             ${over ? 'Результаты' : online && !connected ? 'Комната' : 'Завершить ход'}${icon('end')}</button>
         </section>
         <div class="panel goal">${icon('flag')}<div>Контроль маяка
-        <small>${owner ? `${squads[owner.side].name} удерживает маяк` : 'Удержите до конца раунда'}</small>
+        <small>${owner ? `${at(squads, owner.side).name} удерживает маяк` : 'Удержите до конца раунда'}</small>
         </div><b>+2</b></div>`;
 }
 function render() {
@@ -305,10 +306,10 @@ function render() {
 }
 
 function inspect(u: Unit) {
-    const skill = skills[u.skill];
+    const skill = getSkill(u.skill);
     modal(
         u.name,
-        `<p>${squads[u.side].name} · ${u.role} · ${u.hp}/${u.maxHp} ОЗ</p>
+        `<p>${at(squads, u.side).name} · ${u.role} · ${u.hp}/${u.maxHp} ОЗ</p>
         <p>Движение: ${u.move} кл. · Урон: ${u.damage} · Дальность: ${u.range}</p>
         <p><b>${skill.name}</b> · до ${skill.range} кл.<br>${skill.text}.</p>
         ${u.marked ? '<p>Метка: следующий удар нанесёт на 2 урона больше.</p>' : ''}
@@ -368,13 +369,13 @@ function refresh(seen?: number) {
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
     mode = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
     render();
-    if (spectator && dialog.open && dialog.dataset.unit) inspect(battle.units[Number(dialog.dataset.unit)]);
+    if (spectator && dialog.open && dialog.dataset.unit) inspect(at(battle.units, Number(dialog.dataset.unit)));
     drawJournal(seen === undefined);
     if (seen !== undefined && !fresh.length && battle.winner !== null) return;
     const entry = fresh.length === 1 ? fresh[0] : undefined;
     if (entry) boardView?.animate(entry);
     if (fresh.some(e => e.events.some(event => event.kind === 'RoundStarted')))
-        toast(`Раунд ${battle.round} · Первый ход: ${squads[battle.turn].name}`);
+        toast(`Раунд ${battle.round} · Первый ход: ${at(squads, battle.turn).name}`);
     clearTimeout(resultTimer);
     if (battle.winner !== null) {
         if (entry?.action.kind === 'attack' || entry?.action.kind === 'skill')
@@ -397,9 +398,9 @@ function result() {
     const winner = battle.winner;
     if (winner === null) return;
     modal(
-        winner === 'draw' ? 'Ничья' : `Победа: ${squads[winner].name}`,
+        winner === 'draw' ? 'Ничья' : `Победа: ${at(squads, winner).name}`,
         `<p>${battle.units.every(u => !u.hp || u.side === winner) ? 'Отряд противника уничтожен' : 'Завершены все раунды'}</p>
-         <p>${squads[0].name} ${battle.score.join(' : ')} ${squads[1].name}</p>
+         <p>${at(squads, 0).name} ${battle.score.join(' : ')} ${at(squads, 1).name}</p>
          <button data-btn="view-log">${icon('journal')}Журнал боя</button>
          ${spectator ? '' : '<button class="gold" data-btn="restart">Новый локальный бой</button>'}
          ${online ? '<button data-btn="create">Создать новую комнату</button>' : ''}`
@@ -411,7 +412,7 @@ function network() {
             'Сетевая игра',
             `${
                 room
-                    ? `<p>Комната <b>${room}</b> · Вы: ${squads[side].name}</p>
+                    ? `<p>Комната <b>${room}</b> · Вы: ${at(squads, side).name}</p>
           <p>${connected ? 'Соперник подключён' : 'Отправьте ссылку или код второму игроку.'}</p>
           ${launch.isTelegram ? '<button data-btn="share" class="gold">Поделиться в Telegram</button>' : ''}
           <button data-btn="copy"${launch.isTelegram ? '' : ' class="gold"'}>Скопировать ссылку</button>
@@ -492,7 +493,7 @@ async function handleClick(event: MouseEvent) {
     if (key !== 'sound') beep(480);
     switch (key) {
         case 'unit':
-            return select(battle.units[Number(button.dataset.id)]);
+            return select(at(battle.units, Number(button.dataset.id)));
         case 'ready':
             return act({ kind: 'ready' });
         case 'move':
@@ -501,7 +502,7 @@ async function handleClick(event: MouseEvent) {
             mode = key;
             render();
             const legal = targets(battle, active, key);
-            const skill = skills[active.skill];
+            const skill = getSkill(active.skill);
             if (key === 'skill') toast(`${skill.text} · до ${skill.range} кл.${legal.size ? '' : ' · Нет целей'}`);
             else if (!legal.size)
                 toast(key === 'move' ? 'Нет доступных клеток' : `Нет целей по прямой · до ${active.range} кл.`);

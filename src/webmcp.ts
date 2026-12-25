@@ -1,7 +1,8 @@
+import { at } from './game/at';
 import { getArena } from './game/arenas';
 import { canReady, occupant, play, rounds, selectable, squads, targets, type Action } from './game/main';
 import { coordinate, type Arena } from './game/map';
-import { skills } from './game/skills';
+import { getSkill } from './game/skills';
 import { turnStatus, type Session } from './online';
 
 type Dispatch = (action: Action) => Promise<boolean>;
@@ -41,7 +42,7 @@ function snapshot(session: Session) {
             water
         },
         units: battle.units.map(u => {
-            const skill = skills[u.skill];
+            const skill = getSkill(u.skill);
             return {
                 id: u.id,
                 side: u.side,
@@ -84,7 +85,9 @@ export function parseAction(arena: Arena, input: unknown): Action | null {
     if (kind === 'end') return cell === undefined ? { id, kind } : null;
     if (kind !== 'deploy' && kind !== 'move' && kind !== 'attack' && kind !== 'skill') return null;
     if (typeof cell !== 'string' || !/^[1-9][0-9]*:[1-9][0-9]*$/.test(cell)) return null;
-    const [col, row] = cell.split(':').map(Number);
+    const parts = cell.split(':').map(Number);
+    const col = at(parts, 0);
+    const row = at(parts, 1);
     if (col > arena.width || row > arena.height) return null;
     return { id, kind, cell: (row - 1) * arena.width + col - 1 };
 }

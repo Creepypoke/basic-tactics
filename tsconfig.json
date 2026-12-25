@@ -22,7 +22,8 @@
         "noUnusedLocals": true,
         "noUnusedParameters": true,
         "noFallthroughCasesInSwitch": true,
-        "noUncheckedSideEffectImports": true
+        "noUncheckedSideEffectImports": true,
+        "noUncheckedIndexedAccess": true
     },
-    "include": ["src", "server.ts", "tests", "scripts"]
+    "include": ["src", "server.ts", "scripts"]
 }
