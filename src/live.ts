@@ -1,3 +1,4 @@
+import { at } from './game/at';
 import { applyEvent } from './game/events';
 import type { Battle } from './game/main';
 import { parseLog } from './protocol';
@@ -22,8 +23,8 @@ export function watch(token: string, battle: Battle, refresh: (seen?: number) =>
             while (!paused && index < entries.length) {
                 // Join at the live position; only a replay shows earlier moves one by one.
                 const seen = index < initial ? undefined : battle.log.length;
-                const entry = entries[index];
                 try {
+                    const entry = at(entries, index);
                     battle.log.push(entry);
                     for (const event of entry.events) applyEvent(battle, event);
                 } catch {

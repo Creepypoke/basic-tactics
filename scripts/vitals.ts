@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { at } from '../src/game/at';
 
 const args = process.argv.slice(2);
 const url = args[0] && !args[0].startsWith('-') ? args.shift() : undefined;
@@ -19,7 +20,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 async function run(argv: string[]) {
-    command = spawn(argv[0], argv.slice(1), { stdio: 'inherit' });
+    command = spawn(at(argv, 0), argv.slice(1), { stdio: 'inherit' });
     const code = await new Promise<number | null>((resolve, reject) => {
         command!.once('error', reject);
         command!.once('exit', resolve);

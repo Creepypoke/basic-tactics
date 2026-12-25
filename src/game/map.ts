@@ -71,7 +71,7 @@ export function compileArena(map: TiledMap): Arena {
         spawns[p.name] = cell;
     }
     // Both sides get the same terrain after a half-turn, even on an asymmetric map.
-    const zones: number[][] = [[], []];
+    const zones: [number[], number[]] = [[], []];
     const depth = Math.max(1, Math.floor(width / 3));
     tiles.forEach((tile, cell) => {
         const opposite = tiles.length - 1 - cell;

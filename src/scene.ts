@@ -1,9 +1,10 @@
 import * as Phaser from 'phaser';
 import { getArena, getArenaMap } from './game/arenas';
+import { at } from './game/at';
 import type { BattleEvent } from './game/events';
 import { squads, type Battle, type Mode, type Unit } from './game/main';
 import { distance, type Arena } from './game/map';
-import { skills } from './game/skills';
+import { getSkill } from './game/skills';
 import { summarize } from './summary';
 import { icon } from './icons';
 
@@ -49,7 +50,7 @@ const S = 32;
 const Z = 3;
 const zoneColor = [0x66d8ff, 0xff7773];
 const tintColor = [0x8fe8ff, 0xff9d99];
-const skillColor: Record<string, number> = {
+const skillColor: Record<string, number> & { swap: number } = {
     attack: 0xffba43,
     ram: 0xffa346,
     blast: 0xd88aff,
@@ -283,7 +284,7 @@ class BattleScene extends Phaser.Scene {
     private drawUnit(id: number) {
         if (!this.state || this.busy.has(id)) return;
         const { battle } = this.state;
-        const u = battle.units[id];
+        const u = at(battle.units, id);
         const v = this.view(u);
         if (!u.hp || u.cell < 0) {
             v.body.setVisible(false);
@@ -297,7 +298,7 @@ class BattleScene extends Phaser.Scene {
             .setAlpha(u.spent && battle.round ? 0.55 : 1)
             .setVisible(true);
         v.sprite.setTexture(u.sprite).setPosition(0, 0).setScale(1).setTintMode(Phaser.TintModes.MULTIPLY);
-        v.sprite.setTint(tintColor[u.side]);
+        v.sprite.setTint(at(tintColor, u.side));
         this.drawHp(v, u);
         v.mark.setVisible(u.marked);
     }
@@ -321,8 +322,8 @@ class BattleScene extends Phaser.Scene {
         this.arena.zones.forEach((cells, side) => {
             for (const cell of cells) {
                 const { x, y } = this.center(cell);
-                g.fillStyle(zoneColor[side], 0.22).fillRect(x - S / 2, y - S / 2, S, S);
-                g.lineStyle(1, zoneColor[side], 0.65).strokeRect(x - 15.5, y - 15.5, 31, 31);
+                g.fillStyle(at(zoneColor, side), 0.22).fillRect(x - S / 2, y - S / 2, S, S);
+                g.lineStyle(1, at(zoneColor, side), 0.65).strokeRect(x - 15.5, y - 15.5, 31, 31);
             }
         });
     }
@@ -350,7 +351,7 @@ class BattleScene extends Phaser.Scene {
             const left = x - S / 2,
                 top = y - S / 2;
             if (s.mode === 'deploy') {
-                const color = zoneColor[s.active.side];
+                const color = at(zoneColor, s.active.side);
                 g.fillStyle(color, 0.44).fillRect(left, top, S, S);
                 g.lineStyle(2, color, 1).strokeRect(left + 1, top + 1, S - 2, S - 2);
                 g.fillStyle(color, 1).fillCircle(x, y, 3.8);
@@ -376,14 +377,14 @@ class BattleScene extends Phaser.Scene {
     /** Animates one log entry on top of the already synced final state. */
     animate(entry: Entry) {
         if (!this.state) return;
-        const used = entry.events[0];
+        const used = at(entry.events, 0);
         if (this.hooks.reduced()) {
             if (used.kind === 'Attacked' || used.kind === 'SkillUsed') this.castReduced(entry, used);
             return;
         }
         if (used.kind === 'Moved') return this.slide(used.id, used.from, used.to, 0);
         if (used.kind === 'Deployed') {
-            const v = this.view(this.state.battle.units[used.id]);
+            const v = this.view(at(this.state.battle.units, used.id));
             const { x, y } = this.center(used.to);
             this.hold(used.id);
             v.body.setPosition(x, y - 14).setAlpha(0);
@@ -406,14 +407,14 @@ class BattleScene extends Phaser.Scene {
         for (const eff of changes) {
             if (!eff.delta) continue;
             this.hooks.beep(eff.delta < 0 ? 105 : 780, 0);
-            this.floatText(eff.to ?? this.state.battle.units[eff.id].cell, eff.delta, 0, true);
+            this.floatText(eff.to ?? at(this.state.battle.units, eff.id).cell, eff.delta, 0, true);
         }
         if (points) this.floatText(used.cell, points, 0, true, '#ffd76a');
     }
 
     private slide(id: number, from: number, to: number, delay: number) {
         if (from === to || !this.state) return;
-        const v = this.view(this.state.battle.units[id]);
+        const v = this.view(at(this.state.battle.units, id));
         const a = this.center(from),
             b = this.center(to);
         this.hold(id);
@@ -431,7 +432,7 @@ class BattleScene extends Phaser.Scene {
 
     private cast(entry: Entry, used: CastEvent) {
         if (!this.state) return;
-        const actor = this.state.battle.units[used.id];
+        const actor = at(this.state.battle.units, used.id);
         const { changes, points } = summarize(entry.events);
         const skill = used.kind === 'SkillUsed' ? actor.skill : 'attack';
         const tint = skillColor[skill] ?? 0xd88aff;
@@ -439,7 +440,7 @@ class BattleScene extends Phaser.Scene {
         const impact = 110 + range * 28;
         const from = this.center(used.from),
             to = this.center(used.cell);
-        if (skill !== 'attack') this.label(used.from, used.cell, skills[skill].name, tint);
+        if (skill !== 'attack') this.label(used.from, used.cell, getSkill(skill).name, tint);
         if (skill !== 'swap') {
             // Melee lunges into the target; ranged units recoil and fire a projectile.
             const reach = range === 1 ? (skill === 'ram' ? 0.62 : 0.34) : -0.04;
@@ -461,7 +462,7 @@ class BattleScene extends Phaser.Scene {
         }
         for (const eff of changes) {
             const delay = impact + (eff.delta > 0 && skill === 'drain' ? 290 : 0);
-            const cell = this.state.battle.units[eff.id].cell;
+            const cell = at(this.state.battle.units, eff.id).cell;
             const effFrom = eff.from ?? cell,
                 effTo = eff.to ?? cell;
             const dying = eff.destroyed;
@@ -520,7 +521,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     private swapIn(id: number, cell: number) {
-        const v = this.view(this.state!.battle.units[id]);
+        const v = this.view(at(this.state!.battle.units, id));
         this.fx('ring', this.center(cell), skillColor.swap, { scale: { from: 0.2, to: 1.2 }, fade: true }, 460, 0);
         this.hold(id);
         v.sprite.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff).setScale(0, 1.4);
@@ -535,7 +536,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     private hurt(id: number, delay: number) {
-        const v = this.view(this.state!.battle.units[id]);
+        const v = this.view(at(this.state!.battle.units, id));
         this.hold(id);
         this.time.delayedCall(delay, () => v.sprite.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff));
         this.time.delayedCall(delay + 110, () => v.sprite.setTintMode(Phaser.TintModes.MULTIPLY));
@@ -551,7 +552,7 @@ class BattleScene extends Phaser.Scene {
     }
 
     private die(id: number, from: number, to: number, delay: number) {
-        const v = this.view(this.state!.battle.units[id]);
+        const v = this.view(at(this.state!.battle.units, id));
         const a = this.center(from),
             b = this.center(to);
         this.hold(id);
@@ -665,24 +666,24 @@ class BattleScene extends Phaser.Scene {
         });
     }
 
-    private icon(name: FxIcon, at: Point, tint: number) {
+    private icon(name: FxIcon, point: Point, tint: number) {
         const key = `fx-${name}`;
         const img = this.textures.exists(key)
-            ? this.add.image(at.x, at.y, key).setDisplaySize(S, S)
-            : this.add.image(at.x, at.y, '__WHITE').setDisplaySize(S / 3, S / 3);
+            ? this.add.image(point.x, point.y, key).setDisplaySize(S, S)
+            : this.add.image(point.x, point.y, '__WHITE').setDisplaySize(S / 3, S / 3);
         return img.setTint(tint).setDepth(24);
     }
 
     /** One-shot icon effect: scales (relative to one cell), optionally moves and fades, then removes itself. */
     private fx(
         name: FxIcon,
-        at: Point,
+        point: Point,
         tint: number,
         opts: { scale: Range; move?: Point; fade?: boolean; flip?: boolean },
         duration: number,
         delay: number
     ) {
-        const img = this.icon(name, at, tint).setVisible(false);
+        const img = this.icon(name, point, tint).setVisible(false);
         this.effects.add(img);
         const base = img.scaleY;
         const sx = opts.flip ? -base : base;

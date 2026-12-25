@@ -1,6 +1,7 @@
 // Сводит JSON-отчёты Lighthouse в таблицу Markdown: bun scripts/vitals-summary.ts <отчёт.json>...
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
+import { at } from '../src/game/at';
 
 type Report = {
     runtimeError?: { message: string };
@@ -31,6 +32,9 @@ console.log(row(['Метрика', 'Медиана', ...reports.map((_, i) => `�
 console.log(row(Array.from({ length: reports.length + 2 }, () => '---')));
 for (const [name, read, format] of metrics) {
     const values = reports.map(read);
-    const median = values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
+    const median = at(
+        values.toSorted((a, b) => a - b),
+        Math.floor(values.length / 2)
+    );
     console.log(row([name, `**${format(median)}**`, ...values.map(format)]));
 }

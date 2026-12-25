@@ -2,6 +2,7 @@
 // заранее сжатые .gz/.br по Accept-Encoding. В dev-режиме dir='public'
 // (там нет .br/.gz и index.html — его отдаёт routes['/']).
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { at } from './game/at';
 
 const CACHEABLE = new Set(['.png', '.js', '.css', '.woff', '.woff2']);
 const IMMUTABLE = /-[A-Za-z0-9_-]{8,}\.\w{1,5}$/;
@@ -22,7 +23,9 @@ function safePath(path: string, dir: string) {
 // q=0 означает «не использовать»: учитываем качество, как в HTTP-спеке.
 function accepts(header: string, enc: string) {
     return header.split(',').some(part => {
-        const [name, ...params] = part.trim().split(';');
+        const parts = part.trim().split(';');
+        const name = at(parts, 0);
+        const params = parts.slice(1);
         if (name.trim() !== enc) return false;
         const q = params.map(p => p.trim()).find(p => p.startsWith('q='));
         return !q || Number(q.slice(2)) > 0;

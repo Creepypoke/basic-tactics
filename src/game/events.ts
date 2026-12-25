@@ -1,3 +1,4 @@
+import { at } from './at';
 import type { Battle } from './main';
 
 export type BattleEvent =
@@ -30,13 +31,13 @@ export type Emit = (event: BattleEvent) => void;
 export function applyEvent(state: Battle, event: BattleEvent): void {
     switch (event.kind) {
         case 'Deployed':
-            state.units[event.id].cell = event.to;
+            at(state.units, event.id).cell = event.to;
             break;
         case 'SquadReady':
             state.ready[event.side] = true;
             break;
         case 'Moved':
-            state.units[event.id].cell = event.to;
+            at(state.units, event.id).cell = event.to;
             state.moved = event.id;
             break;
         case 'Attacked':
@@ -44,25 +45,25 @@ export function applyEvent(state: Battle, event: BattleEvent): void {
         case 'RoundEnded':
             break;
         case 'SkillUsed':
-            state.units[event.id].readyAt = event.readyAt;
+            at(state.units, event.id).readyAt = event.readyAt;
             break;
         case 'Damaged':
-            state.units[event.id].hp -= event.lost;
+            at(state.units, event.id).hp -= event.lost;
             break;
         case 'Healed':
-            state.units[event.id].hp += event.amount;
+            at(state.units, event.id).hp += event.amount;
             break;
         case 'Displaced':
-            state.units[event.id].cell = event.to;
+            at(state.units, event.id).cell = event.to;
             break;
         case 'StatusChanged':
-            state.units[event.id].marked = event.active;
+            at(state.units, event.id).marked = event.active;
             break;
         case 'PointsAwarded':
-            state.score[event.side] += event.points;
+            state.score[event.side] = at(state.score, event.side) + event.points;
             break;
         case 'ActivationEnded':
-            state.units[event.id].spent = true;
+            at(state.units, event.id).spent = true;
             state.moved = null;
             break;
         case 'TurnPassed':

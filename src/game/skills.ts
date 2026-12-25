@@ -10,7 +10,7 @@ export function hit(target: Unit, damage: number, emit: Emit) {
     if (target.hp === 0) emit({ kind: 'Destroyed', id: target.id });
 }
 
-type Skill = {
+export type Skill = {
     name: string;
     text: string;
     range: number;
@@ -108,3 +108,10 @@ export const skills: Record<string, Skill> = {
         }
     }
 };
+
+// Object.hasOwn rejects inherited keys like toString; the undefined check narrows the Record type.
+export function getSkill(id: string): Skill {
+    const skill = skills[id];
+    if (!Object.hasOwn(skills, id) || skill === undefined) throw new Error(`Unknown skill: ${id}`);
+    return skill;
+}
