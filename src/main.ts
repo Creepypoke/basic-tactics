@@ -342,7 +342,8 @@ function tap(cell: number) {
                   : 'Выберите свободную клетку своей зоны'
         );
     const arena = getArena(battle.arenaId);
-    if (cell === arena.beacon) return toast(`Займите маяк до конца раунда: +${battle.rules.beaconPoints} очка`);
+    if (cell === arena.beacon)
+        return toast(`Займите маяк до конца раунда. Очки за него: +${battle.rules.beaconPoints}`);
     if (!passable(arena, cell)) return toast('Непроходимая клетка');
     toast(
         !canPlay()
