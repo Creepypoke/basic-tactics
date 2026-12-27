@@ -8,7 +8,7 @@ let port = 0;
 let stop: (() => Promise<void>) | undefined;
 
 beforeAll(async () => {
-    // Порт 0 просит у ОС свободный порт, чтобы тест не конфликтовал с запущенной игрой.
+    // Port 0 asks the OS for a free port so the test cannot clash with a running game.
     process.env.PORT = '0';
     const { server } = await import('../server');
     port = Number(server.url.port);
@@ -42,7 +42,7 @@ test('the server sends players a snapshot of the current format version', async 
     if (!first) throw new Error('Сервер не прислал распознанный снимок');
     expect(first.code).toHaveLength(8);
 
-    // Слушатель на хосте вешаем до входа гостя: рассылка о входе придёт раньше снимка гостя.
+    // The host listener goes up before the guest joins: the join broadcast arrives first.
     const update = nextSnapshot(host);
     const guest = await connect();
     guest.send(JSON.stringify({ code: first.code, key: guestKey }));
@@ -50,7 +50,7 @@ test('the server sends players a snapshot of the current format version', async 
     expect(joined?.version).toBe(1);
     expect(joined?.side).toBe(1);
 
-    // Хост получает рассылку о вошедшем госте: оба игрока на месте.
+    // The host gets the broadcast about the joined guest: both players are present.
     const hostUpdate = await update;
     expect(hostUpdate?.version).toBe(1);
     expect(hostUpdate?.connected).toBe(true);

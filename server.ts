@@ -122,12 +122,15 @@ export const server = Bun.serve<Client>({
     }
 });
 
-setInterval(() => {
-    for (const [code, room] of rooms) {
-        if (!room.players.some(Boolean) && Date.now() - room.updated > 3600_000) {
-            rooms.delete(code);
-            streams.delete(room.watch);
+// Интервал очистки и лог нужны только при прямом запуске: тесты импортируют модуль без side-эффектов.
+if (import.meta.main) {
+    setInterval(() => {
+        for (const [code, room] of rooms) {
+            if (!room.players.some(Boolean) && Date.now() - room.updated > 3600_000) {
+                rooms.delete(code);
+                streams.delete(room.watch);
+            }
         }
-    }
-}, 60_000);
-console.log(`Basic Tactics: ${server.url}`);
+    }, 60_000);
+    console.log(`Basic Tactics: ${server.url}`);
+}
