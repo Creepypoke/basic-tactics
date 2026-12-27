@@ -1,7 +1,7 @@
 import { getArena } from './arenas';
 import { at } from './at';
 import type { Emit } from './events';
-import { occupant, selectable, type Battle, type Unit } from './main';
+import { occupant, selectable, type Battle, type Unit } from './state';
 
 // DEP-01: высадка ставит нерасставленного бойца на свободную клетку своей зоны; только в нулевом раунде.
 export function targets(state: Battle, u: Unit): Set<number> {

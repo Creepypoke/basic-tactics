@@ -1,5 +1,5 @@
 import type { Emit } from './events';
-import { canAct, type Battle } from './main';
+import { canAct, type Battle } from './state';
 import { awardBeacon } from './system-score';
 import { byScore } from './system-victory';
 

@@ -1,7 +1,7 @@
 import { getArena } from './arenas';
 import type { Emit } from './events';
 import { adjacent, passable } from './map';
-import { occupant, selectable, type Battle, type Unit } from './main';
+import { occupant, selectable, type Battle, type Unit } from './state';
 
 // Движение не завершает активацию бойца (TURN-02): ход остаётся у закреплённого бойца.
 export const endsActivation = false;

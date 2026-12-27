@@ -1,4 +1,4 @@
-import type { Unit } from './main';
+import type { Unit } from './state';
 import { distance, passable, type Arena } from './map';
 import type { Emit } from './events';
 

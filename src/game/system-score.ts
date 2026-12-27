@@ -1,6 +1,6 @@
 import { getArena } from './arenas';
 import type { Emit } from './events';
-import { occupant, type Battle, type Unit } from './main';
+import { occupant, type Battle, type Unit } from './state';
 
 // SCORE-01: очки за каждого уничтоженного бойцом действия, в порядке id; при нуле очков событие не создаётся.
 export function awardDestroyed(state: Battle, living: Unit[], emit: Emit): void {

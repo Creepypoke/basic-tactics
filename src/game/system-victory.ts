@@ -1,6 +1,6 @@
 import { at } from './at';
 import type { Emit } from './events';
-import type { Battle } from './main';
+import type { Battle } from './state';
 
 // SCORE-01: победа уничтожением — немедленная, в любом раунде; проверяется до бонуса маяка.
 export function elimination(state: Battle, emit: Emit): boolean {

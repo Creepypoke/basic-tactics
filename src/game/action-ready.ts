@@ -1,5 +1,5 @@
 import type { Emit } from './events';
-import { canReady, type Battle } from './main';
+import { canReady, type Battle } from './state';
 
 // Готовность подтверждает окончание высадки (DEP-02); проверка — нынешний canReady().
 export function available(state: Battle): boolean {

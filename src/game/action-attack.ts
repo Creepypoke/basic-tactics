@@ -1,7 +1,7 @@
 import { getArena } from './arenas';
 import type { Emit } from './events';
 import { adjacent, distance } from './map';
-import { occupant, selectable, type Battle, type Unit } from './main';
+import { occupant, selectable, type Battle, type Unit } from './state';
 import { hit } from './skills';
 
 // Атака завершает активацию бойца (TURN-02).

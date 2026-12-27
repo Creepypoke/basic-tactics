@@ -1,4 +1,4 @@
-import type { Battle } from './main';
+import type { Battle } from './state';
 
 // Завершение активации без клетки (TURN-02): доступно только после начала первого раунда.
 export const endsActivation = true;

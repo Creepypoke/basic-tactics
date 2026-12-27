@@ -9,39 +9,17 @@ import { at } from './at';
 import { applyEvent, type BattleEvent, type Emit } from './events';
 import { skills } from './skills';
 import squads from './squads.json';
+import { occupant, selectable, type Action, type Battle, type Rules, type TargetedAction, type Unit } from './state';
 import * as roundSystem from './system-round';
 import * as scoreSystem from './system-score';
 import * as turnSystem from './system-turn';
 import * as victorySystem from './system-victory';
 
 export { squads };
-export type Rules = { readonly rounds: number; readonly destroyPoints: number; readonly beaconPoints: number };
+export { canReady, occupant, selectable } from './state';
+export type { Action, Battle, Rules, TargetedAction, Unit } from './state';
 // Числа режима стабильны: партия копирует их в себя и не мутирует (ADR 0003).
 export const defaultRules: Rules = Object.freeze({ rounds: 5, destroyPoints: 2, beaconPoints: 2 });
-export type Unit = (typeof squads)[number]['units'][number] & {
-    id: number;
-    side: number;
-    cell: number;
-    maxHp: number;
-    spent: boolean;
-    marked: boolean;
-    readyAt: number;
-};
-export type TargetedAction = 'deploy' | 'move' | 'attack' | 'skill';
-export type Action = { kind: TargetedAction | 'end'; id: number; cell?: number } | { kind: 'ready' };
-type LogEntry = { round: number; action: Action; events: BattleEvent[] };
-export type Battle = {
-    readonly arenaId: string;
-    rules: Rules;
-    units: Unit[];
-    log: LogEntry[];
-    ready: boolean[];
-    round: number;
-    turn: number;
-    moved: number | null;
-    score: number[];
-    winner: number | 'draw' | null;
-};
 
 export function newBattle(
     arenaId = defaultArenaId,
@@ -95,18 +73,6 @@ export function newBattle(
     };
 }
 
-export const occupant = (state: Battle, cell: number) => state.units.find(u => u.hp && u.cell >= 0 && u.cell === cell);
-export const canReady = (state: Battle) =>
-    state.round === 0 && !state.ready[state.turn] && state.units.every(u => u.side !== state.turn || u.cell >= 0);
-// Боец жив и ещё не ходил: общее условие выбора бойца и передачи очереди (TURN-01, TURN-02).
-export const canAct = (u: Unit) => u.hp > 0 && !u.spent;
-export const selectable = (state: Battle, u: Unit) =>
-    state.winner === null &&
-    u.side === state.turn &&
-    canAct(u) &&
-    (state.round === 0 ? u.cell < 0 : u.cell >= 0) &&
-    (state.moved === null || state.moved === u.id);
-
 // Цель выбирается действием бойца: у каждого действия своя геометрия — зона, трассы атаки, дистанция навыка.
 export function targets(state: Battle, u: Unit, command: TargetedAction) {
     switch (command) {
@@ -149,7 +115,7 @@ export function play(state: Battle, action: Action): boolean {
     const { round } = state;
     // Снимок живых берётся до действия: очки за уничтоженных (SCORE-01) и смещения навыков считаются по нему.
     const living = state.units.filter(u => u.hp);
-    // Флаг заверщения активации объявляет модуль действия (конвенция тикета #13); play() читает его после действия.
+    // Флаг завершения активации объявляет модуль действия (конвенция тикета #13); play() читает его после действия.
     let endsActivation = false;
     if (kind === 'end') {
         if (!endAction.available(state) || cell !== undefined) return false;

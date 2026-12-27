@@ -1,7 +1,7 @@
 import { getArena } from './arenas';
 import type { Emit } from './events';
 import { distance } from './map';
-import { selectable, type Battle, type Unit } from './main';
+import { selectable, type Battle, type Unit } from './state';
 import { getSkill } from './skills';
 
 // Навык завершает активацию бойца (TURN-02).

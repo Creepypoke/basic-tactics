@@ -1,5 +1,5 @@
 import type { Emit } from './events';
-import { canAct, canReady, type Battle } from './main';
+import { canAct, canReady, type Battle } from './state';
 
 // DEP-01: после высадки очередь уходит сопернику, пока свой отряд не высадился полностью и соперник не готов.
 export function afterDeploy(state: Battle, emit: Emit): void {
