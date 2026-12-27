@@ -21,7 +21,6 @@ import { coordinate, passable } from './game/map';
 import { getSkill } from './game/skills';
 import type { BoardView } from './scene';
 import { icon } from './icons';
-import { journalContent } from './journal';
 import { connect, turnStatus } from './online';
 import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
@@ -94,18 +93,28 @@ function header() {
     </div>`;
 }
 
+// Loaded on first opening: keeps the main script within the first TCP window.
+let journalContent: typeof import('./journal').journalContent | undefined;
+
 function drawJournal(latest = false) {
-    if (!journal.open) return;
+    if (!journal.open || !journalContent) return;
     const entries = $('#journal .entries');
     const atEnd = entries.scrollHeight - entries.clientHeight - entries.scrollTop < 4;
     entries.innerHTML = journalContent(battle);
     if (latest || atEnd) entries.scrollTop = entries.scrollHeight;
 }
 
-function openJournal() {
+async function openJournal() {
     if (wide.matches) journal.show();
     else journal.showModal();
     $('header [data-btn="journal"]').setAttribute('aria-expanded', 'true');
+    try {
+        ({ journalContent } = await import('./journal'));
+    } catch (error) {
+        console.error(error);
+        $('#journal .entries').textContent = 'Не удалось загрузить журнал';
+        return;
+    }
     drawJournal(true);
 }
 journal.addEventListener('close', () =>
@@ -114,7 +123,7 @@ journal.addEventListener('close', () =>
 wide.addEventListener('change', () => {
     if (!journal.open) return;
     journal.close();
-    openJournal();
+    void openJournal();
 });
 
 // The Phaser canvas draws the field. Its hidden DOM mirror supports keyboard and screen-reader play.
@@ -596,6 +605,6 @@ registerWebMCP(session, act);
 void mountBoard();
 if (launch.isTelegram) initTelegram();
 if (live !== null) {
-    if (wide.matches) openJournal();
+    if (wide.matches) void openJournal();
     void watchLive(live);
 } else if (launch.room) join(launch.room);
