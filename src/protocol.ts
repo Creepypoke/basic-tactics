@@ -1,6 +1,10 @@
 import type { Action, Battle, Rules } from './game/main';
 
+// Поднимать при смене формата снимка или записей журнала; игрок и зритель отклоняют сообщения чужой версии.
+export const SNAPSHOT_VERSION = 1;
+
 export type Snapshot = {
+    version: number;
     side: number;
     battle: Battle;
     code: string;
@@ -63,6 +67,16 @@ export function parseLog(input: unknown): Battle['log'] | null {
     return input;
 }
 
+// The viewer gets only the journal, under the same version as the players' snapshot.
+export function parseStream(input: unknown): Battle['log'] | null {
+    return isObject(input) && input.version === SNAPSHOT_VERSION ? parseLog(input.log) : null;
+}
+
+// Tells a client and a server of different releases from a damaged message: only the former is cured by a page refresh.
+export function isForeignVersion(input: unknown): boolean {
+    return isObject(input) && input.version !== SNAPSHOT_VERSION;
+}
+
 function isRules(value: unknown): value is Rules {
     if (!isObject(value)) return false;
     const { rounds, destroyPoints, beaconPoints } = value;
@@ -83,7 +97,8 @@ function isBattle(value: unknown): value is Battle {
 
 function isSnapshot(value: unknown): value is Snapshot {
     if (!isObject(value)) return false;
-    const { side, code, watch, connected, telegram, battle } = value;
+    const { version, side, code, watch, connected, telegram, battle } = value;
+    if (version !== SNAPSHOT_VERSION) return false;
     if (typeof side !== 'number') return false;
     if (typeof code !== 'string' || typeof watch !== 'string') return false;
     if (typeof connected !== 'boolean') return false;

@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
 import { newBattle, play, type Battle } from './src/game/main';
-import { parseCommand, parseJoin } from './src/protocol';
+import { parseCommand, parseJoin, SNAPSHOT_VERSION } from './src/protocol';
 import { staticResponse } from './src/static';
 
 type Client = { code: string; side: number };
@@ -16,11 +16,16 @@ const rooms = new Map<string, Room>();
 const streams = new Map<string, Room>();
 const production = process.argv.includes('--production');
 
+function journal(room: Room) {
+    return JSON.stringify({ version: SNAPSHOT_VERSION, log: room.battle.log });
+}
+
 function broadcast(room: Room) {
     room.updated = Date.now();
     room.players.forEach((ws, side) =>
         ws?.send(
             JSON.stringify({
+                version: SNAPSHOT_VERSION,
                 code: ws.data.code,
                 side,
                 battle: room.battle,
@@ -30,10 +35,10 @@ function broadcast(room: Room) {
             })
         )
     );
-    if (server.subscriberCount(room.watch)) server.publish(room.watch, JSON.stringify(room.battle.log));
+    if (server.subscriberCount(room.watch)) server.publish(room.watch, journal(room));
 }
 
-const server = Bun.serve<Client>({
+export const server = Bun.serve<Client>({
     port: Number(process.env.PORT ?? 8080),
     development: !production,
     routes: production ? {} : { '/': home },
@@ -55,7 +60,7 @@ const server = Bun.serve<Client>({
             const room = streams.get(ws.data.code);
             if (!room) return ws.close(4004);
             ws.subscribe(room.watch);
-            ws.send(JSON.stringify(room.battle.log));
+            ws.send(journal(room));
         },
         message(ws, raw) {
             if (ws.data.side === -2) return;
@@ -121,12 +126,15 @@ const server = Bun.serve<Client>({
     }
 });
 
-setInterval(() => {
-    for (const [code, room] of rooms) {
-        if (!room.players.some(Boolean) && Date.now() - room.updated > 3600_000) {
-            rooms.delete(code);
-            streams.delete(room.watch);
+// При импорте из тестов сервер стартует, но без интервала очистки и лога.
+if (import.meta.main) {
+    setInterval(() => {
+        for (const [code, room] of rooms) {
+            if (!room.players.some(Boolean) && Date.now() - room.updated > 3600_000) {
+                rooms.delete(code);
+                streams.delete(room.watch);
+            }
         }
-    }
-}, 60_000);
-console.log(`Basic Tactics: ${server.url}`);
+    }, 60_000);
+    console.log(`Basic Tactics: ${server.url}`);
+}

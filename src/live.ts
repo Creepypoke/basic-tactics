@@ -1,7 +1,7 @@
 import { at } from './game/at';
 import { applyEvent } from './game/events';
 import type { Battle } from './game/main';
-import { parseLog } from './protocol';
+import { isForeignVersion, parseStream } from './protocol';
 
 type Entry = Battle['log'][number];
 
@@ -66,14 +66,17 @@ export function watch(token: string, battle: Battle, refresh: (seen?: number) =>
         ws.addEventListener('message', event => {
             if (failed || battle.winner !== null) return;
             let log: Battle['log'] | null = null;
+            let foreign = false;
             try {
-                log = parseLog(JSON.parse(String(event.data)));
+                const message: unknown = JSON.parse(String(event.data));
+                foreign = isForeignVersion(message);
+                log = parseStream(message);
             } catch {
                 // Invalid JSON fails the broadcast, like an invalid event.
             }
             if (!log) {
                 failed = true;
-                caption.textContent = 'Ошибка эфира';
+                caption.textContent = foreign ? 'Обновите страницу' : 'Ошибка эфира';
                 return;
             }
             caption.textContent = replay ? 'Повтор' : '● Эфир';

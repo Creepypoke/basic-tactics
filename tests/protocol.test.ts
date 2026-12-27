@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { newBattle } from '../src/game/main';
-import { parseCommand, parseJoin, parseLog, parseSnapshot } from '../src/protocol';
+import { isForeignVersion, parseCommand, parseJoin, parseLog, parseSnapshot, parseStream } from '../src/protocol';
 
 const key = '0123456789abcdef0123456789abcdef';
 
@@ -70,7 +70,7 @@ test('parseCommand: rejects unknown kinds and non-objects', () => {
 });
 
 function snapshotFixture() {
-    return { side: 0, battle: newBattle(), code: 'A1B2C3D4', connected: true, watch: key };
+    return { version: 1, side: 0, battle: newBattle(), code: 'A1B2C3D4', connected: true, watch: key };
 }
 
 test('parseLog: checks the top-level shape of journal entries', () => {
@@ -117,6 +117,29 @@ test('parseSnapshot: checks the top-level fields', () => {
     expect(parseSnapshot({ ...snapshotFixture(), watch: undefined })).toBeNull();
     expect(parseSnapshot({ ...snapshotFixture(), connected: 'yes' })).toBeNull();
     expect(parseSnapshot({ ...snapshotFixture(), telegram: 5 })).toBeNull();
+});
+
+test('parseSnapshot: requires the current format version', () => {
+    const { battle, code, connected, watch, side } = snapshotFixture();
+    expect(parseSnapshot({ side, battle, code, connected, watch })).toBeNull();
+    expect(parseSnapshot({ ...snapshotFixture(), version: 2 })).toBeNull();
+    expect(parseSnapshot({ ...snapshotFixture(), version: '1' })).toBeNull();
+});
+
+test('parseStream: requires the current format version and a valid log', () => {
+    const log = [{ round: 1, action: { kind: 'ready' }, events: [] }];
+    expect(parseStream({ version: 1, log })).toEqual([{ round: 1, action: { kind: 'ready' }, events: [] }]);
+    expect(parseStream({ version: 2, log })).toBeNull();
+    expect(parseStream({ log })).toBeNull();
+    expect(parseStream(log)).toBeNull();
+    expect(parseStream({ version: 1, log: [5] })).toBeNull();
+});
+
+test('isForeignVersion: tells another format from a damaged message', () => {
+    expect(isForeignVersion({ ...snapshotFixture(), version: 2 })).toBe(true);
+    expect(isForeignVersion({ log: [] })).toBe(true);
+    expect(isForeignVersion({ version: 1 })).toBe(false);
+    expect(isForeignVersion(null)).toBe(false);
 });
 
 test('parseSnapshot: checks the battle shape and its log', () => {
