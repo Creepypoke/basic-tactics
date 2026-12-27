@@ -107,8 +107,8 @@ export const selectable = (state: Battle, u: Unit) =>
     (state.moved === null || state.moved === u.id);
 
 // Цель выбирается действием бойца: у каждого действия своя геометрия — зона, трассы атаки, дистанция навыка.
-export function targets(state: Battle, u: Unit, mode: TargetedAction) {
-    switch (mode) {
+export function targets(state: Battle, u: Unit, command: TargetedAction) {
+    switch (command) {
         case 'deploy':
             return deployAction.targets(state, u);
         case 'move':
@@ -118,7 +118,7 @@ export function targets(state: Battle, u: Unit, mode: TargetedAction) {
         case 'skill':
             return skillAction.targets(state, u);
         default:
-            // Неизвестный режим (вызов из сырого JSON) просто не получает целей.
+            // Неизвестная команда (вызов из сырого JSON) просто не получает целей.
             return new Set<number>();
     }
 }

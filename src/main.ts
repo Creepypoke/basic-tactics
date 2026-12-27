@@ -36,7 +36,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = at(battle.units, 0);
-let mode: TargetedAction = 'deploy';
+let command: TargetedAction = 'deploy';
 const launch = readTelegramLaunch(location.search, location.hash);
 const live = new URLSearchParams(location.search).get('live');
 const spectator = live !== null;
@@ -144,7 +144,7 @@ function syncMirror() {
 }
 
 function boardState() {
-    return { battle, active, legal: targets(battle, active, mode), mode, canAct: canPlay() };
+    return { battle, active, legal: targets(battle, active, command), command, canAct: canPlay() };
 }
 async function mountBoard() {
     try {
@@ -173,13 +173,13 @@ const sprite = (u: Unit) => `<img alt="" src="/${u.sprite}.png" width="36" heigh
 
 function drawField() {
     const arena = syncMirror();
-    const legal = targets(battle, active, mode);
+    const legal = targets(battle, active, command);
     const action = {
         deploy: `высадить: ${active.name}`,
         move: 'переместиться',
         attack: 'атаковать',
         skill: `применить навык «${getSkill(active.skill).name}»`
-    }[mode];
+    }[command];
     // Canvas rendering lives in the Phaser scene; this mirror keeps the
     // screen-reader/keyboard surface equivalent to the old DOM grid.
     a11yCells.forEach((el, cell) => {
@@ -198,7 +198,7 @@ function drawField() {
                 (active === u && battle.round > 0 && battle.winner === null ? ', выбран' : '')
         );
     });
-    boardView?.sync({ battle, active, legal, mode, canAct: canPlay() });
+    boardView?.sync({ battle, active, legal, command, canAct: canPlay() });
 }
 
 function drawScore() {
@@ -229,7 +229,7 @@ function drawPanel() {
     const ready = u.readyAt <= battle.round;
     const over = battle.winner !== null;
     const action = (key: TargetedAction, label: string, info: string, enabled = true) => `
-        <button class="action ${key}" data-btn="${key}" aria-pressed="${mode === key}"
+        <button class="action ${key}" data-btn="${key}" aria-pressed="${command === key}"
             ${!enabled || !canPlay() ? 'disabled' : ''}>
             ${icon(key)}<span>${label}<small>${info}</small></span>
         </button>`;
@@ -323,7 +323,7 @@ function select(u: Unit) {
     }
     if (u === active || !canPlay() || !selectable(battle, u)) return inspect(u);
     active = u;
-    mode = battle.round ? 'move' : 'deploy';
+    command = battle.round ? 'move' : 'deploy';
     render();
 }
 
@@ -331,7 +331,7 @@ function tap(cell: number) {
     beep(340);
     const u = occupant(battle, cell);
     if (spectator) return u && inspect(u);
-    if (canPlay() && targets(battle, active, mode).has(cell)) return act({ kind: mode, id: active.id, cell });
+    if (canPlay() && targets(battle, active, command).has(cell)) return act({ kind: command, id: active.id, cell });
     if (u) return select(u);
     if (!battle.round)
         return toast(
@@ -347,7 +347,7 @@ function tap(cell: number) {
     toast(
         !canPlay()
             ? 'Дождитесь своего хода'
-            : mode === 'move'
+            : command === 'move'
               ? 'Выберите подсвеченную клетку'
               : 'Выберите подсвеченную цель'
     );
@@ -365,7 +365,7 @@ function refresh(seen?: number) {
     const fresh = battle.log.slice(seen ?? battle.log.length);
     if (seen === undefined) boardView?.reset();
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
-    mode = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
+    command = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
     render();
     if (spectator && dialog.open && dialog.dataset.unit) inspect(at(battle.units, Number(dialog.dataset.unit)));
     drawJournal(seen === undefined);
@@ -497,7 +497,7 @@ async function handleClick(event: MouseEvent) {
         case 'move':
         case 'attack':
         case 'skill': {
-            mode = key;
+            command = key;
             render();
             const legal = targets(battle, active, key);
             const skill = getSkill(active.skill);
