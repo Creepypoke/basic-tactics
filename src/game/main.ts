@@ -15,8 +15,9 @@ import * as turnSystem from './system-turn';
 import * as victorySystem from './system-victory';
 
 export { squads };
-export type Rules = { rounds: number; destroyPoints: number; beaconPoints: number };
-export const defaultRules: Rules = { rounds: 5, destroyPoints: 2, beaconPoints: 2 };
+export type Rules = { readonly rounds: number; readonly destroyPoints: number; readonly beaconPoints: number };
+// Числа режима стабильны: партия копирует их в себя и не мутирует (ADR 0003).
+export const defaultRules: Rules = Object.freeze({ rounds: 5, destroyPoints: 2, beaconPoints: 2 });
 export type Unit = (typeof squads)[number]['units'][number] & {
     id: number;
     side: number;
@@ -117,9 +118,12 @@ export function targets(state: Battle, u: Unit, command: TargetedAction) {
             return attackAction.targets(state, u);
         case 'skill':
             return skillAction.targets(state, u);
-        default:
+        default: {
             // Неизвестная команда (вызов из сырого JSON) просто не получает целей.
+            const unknown: never = command;
+            void unknown;
             return new Set<number>();
+        }
     }
 }
 
@@ -159,6 +163,8 @@ export function play(state: Battle, action: Action): boolean {
             }
             case 'move': {
                 moveAction.resolve(actor, cell, emit);
+                // Единый порядок расчёта после всех действий (тикет #13): у move он заканчивается
+                // шагами очков. Move не меняет ОЗ, поэтому очков не будет, но вызов сохраняет порядок.
                 scoreSystem.awardDestroyed(state, living, emit);
                 state.log.push({ round, action: { kind, id, cell }, events });
                 return true;
@@ -177,9 +183,10 @@ export function play(state: Battle, action: Action): boolean {
             }
         }
     }
-    // Атака, навык и завершение объявляют endsActivation: play() закрывает активацию и считает по порядку правил,
-    // а не по подпискам: очки за уничтоженных (SCORE-01) → конец активации → победа уничтожением →
-    // очередь (TURN-01) → если ходить некем, расчёт раунда (SCORE-02).
+    // Модули attack, skill и end объявляют endsActivation (конвенция тикета), но play() флаг не читает:
+    // до общего блока доходят только они — deploy и move вышли ранним return. Здесь play() сам создаёт
+    // ActivationEnded и считает по порядку правил: очки за уничтоженных (SCORE-01) → конец активации →
+    // победа уничтожением → очередь (TURN-01) → если ходить некем, расчёт раунда (SCORE-02).
     scoreSystem.awardDestroyed(state, living, emit);
     emit({ kind: 'ActivationEnded', id });
     if (!victorySystem.elimination(state, emit) && !turnSystem.pass(state, emit)) roundSystem.end(state, emit);
