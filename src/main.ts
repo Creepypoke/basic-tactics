@@ -21,7 +21,7 @@ import { coordinate, passable } from './game/map';
 import { getSkill } from './game/skills';
 import type { BoardView } from './scene';
 import { icon } from './icons';
-import { connect, turnStatus } from './online';
+import { connect, OUTDATED, turnStatus } from './online';
 import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
 
@@ -452,7 +452,11 @@ function join(code: string) {
     side = -1;
     online = connect(code, (data, error) => {
         if (error) {
-            if (localStorage.getItem('lastRoom') === (room || code)) localStorage.removeItem('lastRoom');
+            const last = room || code;
+            // After a refresh the player returns to the same room, so an outdated page keeps it.
+            if (error === OUTDATED) {
+                if (last) localStorage.setItem('lastRoom', last);
+            } else if (localStorage.getItem('lastRoom') === last) localStorage.removeItem('lastRoom');
             reset();
             return modal('Сетевая игра', `<p>${error}</p><button data-btn="network">К комнатам</button>`);
         }

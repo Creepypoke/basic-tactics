@@ -1,5 +1,5 @@
 import type { Battle, Action } from './game/main';
-import { parseSnapshot, type Snapshot } from './protocol';
+import { isForeignVersion, parseSnapshot, type Snapshot } from './protocol';
 
 export type Session = {
     battle: Battle;
@@ -19,6 +19,8 @@ export function turnStatus({ battle, side, connected, pending, spectator }: Sess
     return 'ready';
 }
 
+export const OUTDATED = 'Версия игры изменилась. Обновите страницу';
+
 const error: Record<number, string> = {
     4000: 'Ошибка подключения',
     4001: 'Бой открыт в другой вкладке',
@@ -36,10 +38,10 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
         key = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
         localStorage.setItem('player', key);
     }
-    function fatal() {
+    function fatal(message = error[4000]) {
         stopped = true;
         pending?.(null);
-        update(null, error[4000]);
+        update(null, message);
         ws.close();
     }
     function open() {
@@ -48,12 +50,15 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
         ws.addEventListener('message', event => {
             if (stopped) return;
             let data: Snapshot | null = null;
+            let foreign = false;
             try {
-                data = parseSnapshot(JSON.parse(String(event.data)));
+                const message: unknown = JSON.parse(String(event.data));
+                foreign = isForeignVersion(message);
+                data = parseSnapshot(message);
             } catch {
                 // Invalid JSON makes the game incompatible for this client, like a null snapshot.
             }
-            if (!data) return fatal();
+            if (!data) return fatal(foreign ? OUTDATED : undefined);
             code = data.code;
             pending?.(data);
             update(data);

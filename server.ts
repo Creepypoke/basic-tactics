@@ -16,6 +16,10 @@ const rooms = new Map<string, Room>();
 const streams = new Map<string, Room>();
 const production = process.argv.includes('--production');
 
+function journal(room: Room) {
+    return JSON.stringify({ version: SNAPSHOT_VERSION, log: room.battle.log });
+}
+
 function broadcast(room: Room) {
     room.updated = Date.now();
     room.players.forEach((ws, side) =>
@@ -31,7 +35,7 @@ function broadcast(room: Room) {
             })
         )
     );
-    if (server.subscriberCount(room.watch)) server.publish(room.watch, JSON.stringify(room.battle.log));
+    if (server.subscriberCount(room.watch)) server.publish(room.watch, journal(room));
 }
 
 export const server = Bun.serve<Client>({
@@ -56,7 +60,7 @@ export const server = Bun.serve<Client>({
             const room = streams.get(ws.data.code);
             if (!room) return ws.close(4004);
             ws.subscribe(room.watch);
-            ws.send(JSON.stringify(room.battle.log));
+            ws.send(journal(room));
         },
         message(ws, raw) {
             if (ws.data.side === -2) return;
@@ -122,7 +126,7 @@ export const server = Bun.serve<Client>({
     }
 });
 
-// Интервал очистки и лог нужны только при прямом запуске: тесты импортируют модуль без side-эффектов.
+// При импорте из тестов сервер стартует, но без интервала очистки и лога.
 if (import.meta.main) {
     setInterval(() => {
         for (const [code, room] of rooms) {
