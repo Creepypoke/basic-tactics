@@ -3,6 +3,9 @@ import type { Emit } from './events';
 import { adjacent, passable } from './map';
 import { occupant, selectable, type Battle, type Unit } from './main';
 
+// Движение не завершает активацию бойца (TURN-02): ход остаётся у закреплённого бойца.
+export const endsActivation = false;
+
 // TURN-02: движение необязательно и закрепляет бойца до конца активации; в нулевом раунде движения нет.
 export function targets(state: Battle, u: Unit): Set<number> {
     const cells = new Set<number>();
@@ -23,7 +26,7 @@ export function targets(state: Battle, u: Unit): Set<number> {
     return cells;
 }
 
-// Движение порождает только Moved; боец остаётся закреплённым (TURN-02), поэтому play() на этом заканчивает расчёт.
+// Движение порождает только Moved; боец остаётся закреплённым (TURN-02).
 export function resolve(u: Unit, cell: number, emit: Emit): void {
     emit({ kind: 'Moved', id: u.id, from: u.cell, to: cell });
 }

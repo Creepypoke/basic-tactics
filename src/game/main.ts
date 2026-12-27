@@ -149,9 +149,12 @@ export function play(state: Battle, action: Action): boolean {
     const { round } = state;
     // Снимок живых берётся до действия: очки за уничтоженных (SCORE-01) и смещения навыков считаются по нему.
     const living = state.units.filter(u => u.hp);
+    // Флаг заверщения активации объявляет модуль действия (конвенция тикета #13); play() читает его после действия.
+    let endsActivation = false;
     if (kind === 'end') {
         if (!endAction.available(state) || cell !== undefined) return false;
         endAction.resolve();
+        endsActivation = endAction.endsActivation;
     } else {
         if (cell === undefined || !targets(state, actor, kind).has(cell)) return false;
         switch (kind) {
@@ -163,18 +166,17 @@ export function play(state: Battle, action: Action): boolean {
             }
             case 'move': {
                 moveAction.resolve(actor, cell, emit);
-                // Единый порядок расчёта после всех действий (тикет #13): у move он заканчивается
-                // шагами очков. Move не меняет ОЗ, поэтому очков не будет, но вызов сохраняет порядок.
-                scoreSystem.awardDestroyed(state, living, emit);
-                state.log.push({ round, action: { kind, id, cell }, events });
-                return true;
+                endsActivation = moveAction.endsActivation;
+                break;
             }
             case 'attack': {
                 attackAction.resolve(actor, occupant(state, cell)!, cell, emit);
+                endsActivation = attackAction.endsActivation;
                 break;
             }
             case 'skill': {
                 skillAction.resolve(state, actor, occupant(state, cell)!, living, emit);
+                endsActivation = skillAction.endsActivation;
                 break;
             }
             default: {
@@ -183,13 +185,14 @@ export function play(state: Battle, action: Action): boolean {
             }
         }
     }
-    // Модули attack, skill и end объявляют endsActivation (конвенция тикета), но play() флаг не читает:
-    // до общего блока доходят только они — deploy и move вышли ранним return. Здесь play() сам создаёт
-    // ActivationEnded и считает по порядку правил: очки за уничтоженных (SCORE-01) → конец активации →
-    // победа уничтожением → очередь (TURN-01) → если ходить некем, расчёт раунда (SCORE-02).
+    // Единый порядок расчёта после действия (тикет #13): очки за уничтоженных (SCORE-01);
+    // если активация завершена: ActivationEnded → победа уничтожением (SCORE-01) → очередь (TURN-01) →
+    // если ходить некем, расчёт раунда (SCORE-02). У move флаг false (TURN-02): расчёт заканчивается очками.
     scoreSystem.awardDestroyed(state, living, emit);
-    emit({ kind: 'ActivationEnded', id });
-    if (!victorySystem.elimination(state, emit) && !turnSystem.pass(state, emit)) roundSystem.end(state, emit);
+    if (endsActivation) {
+        emit({ kind: 'ActivationEnded', id });
+        if (!victorySystem.elimination(state, emit) && !turnSystem.pass(state, emit)) roundSystem.end(state, emit);
+    }
     // At this point cell is undefined only for 'end' (checked above), so narrowing by cell keeps the journal shape.
     state.log.push({ round, action: cell === undefined ? { kind, id } : { kind, id, cell }, events });
     return true;
