@@ -70,7 +70,7 @@ test('parseCommand: rejects unknown kinds and non-objects', () => {
 });
 
 function snapshotFixture() {
-    return { side: 0, battle: newBattle(), code: 'A1B2C3D4', connected: true, watch: key };
+    return { version: 1, side: 0, battle: newBattle(), code: 'A1B2C3D4', connected: true, watch: key };
 }
 
 test('parseLog: checks the top-level shape of journal entries', () => {
@@ -117,6 +117,13 @@ test('parseSnapshot: checks the top-level fields', () => {
     expect(parseSnapshot({ ...snapshotFixture(), watch: undefined })).toBeNull();
     expect(parseSnapshot({ ...snapshotFixture(), connected: 'yes' })).toBeNull();
     expect(parseSnapshot({ ...snapshotFixture(), telegram: 5 })).toBeNull();
+});
+
+test('parseSnapshot: requires the current format version', () => {
+    const { battle, code, connected, watch, side } = snapshotFixture();
+    expect(parseSnapshot({ side, battle, code, connected, watch })).toBeNull();
+    expect(parseSnapshot({ ...snapshotFixture(), version: 2 })).toBeNull();
+    expect(parseSnapshot({ ...snapshotFixture(), version: '1' })).toBeNull();
 });
 
 test('parseSnapshot: checks the battle shape and its log', () => {

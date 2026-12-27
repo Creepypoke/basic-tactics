@@ -1,7 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
 import { newBattle, play, type Battle } from './src/game/main';
-import { parseCommand, parseJoin } from './src/protocol';
+import { parseCommand, parseJoin, SNAPSHOT_VERSION } from './src/protocol';
 import { staticResponse } from './src/static';
 
 type Client = { code: string; side: number };
@@ -21,6 +21,7 @@ function broadcast(room: Room) {
     room.players.forEach((ws, side) =>
         ws?.send(
             JSON.stringify({
+                version: SNAPSHOT_VERSION,
                 code: ws.data.code,
                 side,
                 battle: room.battle,
@@ -33,7 +34,7 @@ function broadcast(room: Room) {
     if (server.subscriberCount(room.watch)) server.publish(room.watch, JSON.stringify(room.battle.log));
 }
 
-const server = Bun.serve<Client>({
+export const server = Bun.serve<Client>({
     port: Number(process.env.PORT ?? 8080),
     development: !production,
     routes: production ? {} : { '/': home },

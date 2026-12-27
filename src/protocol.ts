@@ -1,6 +1,10 @@
 import type { Action, Battle, Rules } from './game/main';
 
+// Поднимать при смене формата снимка вместе с форматом записей журнала; клиент отклоняет чужие версии.
+export const SNAPSHOT_VERSION = 1;
+
 export type Snapshot = {
+    version: number;
     side: number;
     battle: Battle;
     code: string;
@@ -83,7 +87,8 @@ function isBattle(value: unknown): value is Battle {
 
 function isSnapshot(value: unknown): value is Snapshot {
     if (!isObject(value)) return false;
-    const { side, code, watch, connected, telegram, battle } = value;
+    const { version, side, code, watch, connected, telegram, battle } = value;
+    if (version !== SNAPSHOT_VERSION) return false;
     if (typeof side !== 'number') return false;
     if (typeof code !== 'string' || typeof watch !== 'string') return false;
     if (typeof connected !== 'boolean') return false;
