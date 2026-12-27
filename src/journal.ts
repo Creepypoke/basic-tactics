@@ -70,7 +70,7 @@ export function journalContent({ arenaId, units, log, round, winner, score }: Ba
                 const owner = at(units, beacon.id);
                 html += `<div class="record team${owner.side} flag">
                 ${icon('flag')}<div><div class="actor">${owner.name}<span>${at(squads, owner.side).name}</span></div>
-                Контроль маяка · <b>+${beacon.points} очка</b></div></div>`;
+                Контроль маяка · <b>+${beacon.points}</b></div></div>`;
             }
         }
         html += '</section>';

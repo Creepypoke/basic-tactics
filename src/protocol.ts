@@ -1,4 +1,4 @@
-import type { Action, Battle } from './game/main';
+import type { Action, Battle, Rules } from './game/main';
 
 export type Snapshot = {
     side: number;
@@ -63,10 +63,19 @@ export function parseLog(input: unknown): Battle['log'] | null {
     return input;
 }
 
+function isRules(value: unknown): value is Rules {
+    if (!isObject(value)) return false;
+    const { rounds, destroyPoints, beaconPoints } = value;
+    if (!isInt(rounds) || rounds < 1) return false;
+    if (!isInt(destroyPoints) || destroyPoints < 0) return false;
+    return isInt(beaconPoints) && beaconPoints >= 0;
+}
+
 function isBattle(value: unknown): value is Battle {
     if (!isObject(value)) return false;
-    const { arenaId, units, score, ready, round, turn, log } = value;
+    const { arenaId, rules, units, score, ready, round, turn, log } = value;
     if (typeof arenaId !== 'string') return false;
+    if (!isRules(rules)) return false;
     if (!isArray(units) || !isArray(score) || !isArray(ready)) return false;
     if (typeof round !== 'number' || typeof turn !== 'number') return false;
     return parseLog(log) !== null;

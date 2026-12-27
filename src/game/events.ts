@@ -1,5 +1,5 @@
 import { at } from './at';
-import type { Battle } from './main';
+import type { Battle } from './state';
 
 export type BattleEvent =
     | { kind: 'Deployed'; id: number; to: number }

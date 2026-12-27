@@ -1,38 +1,39 @@
-import squads from './squads.json';
+import * as attackAction from './action-attack';
+import * as deployAction from './action-deploy';
+import * as endAction from './action-end';
+import * as moveAction from './action-move';
+import * as readyAction from './action-ready';
+import * as skillAction from './action-skill';
 import { defaultArenaId, getArena } from './arenas';
 import { at } from './at';
-import { adjacent, distance, passable } from './map';
-import { getSkill, hit, skills } from './skills';
 import { applyEvent, type BattleEvent, type Emit } from './events';
+import { skills } from './skills';
+import squads from './squads.json';
+import { occupant, selectable, type Action, type Battle, type Rules, type TargetedAction, type Unit } from './state';
+import * as roundSystem from './system-round';
+import * as scoreSystem from './system-score';
+import * as turnSystem from './system-turn';
+import * as victorySystem from './system-victory';
 
 export { squads };
-export const rounds = 5;
-export type Unit = (typeof squads)[number]['units'][number] & {
-    id: number;
-    side: number;
-    cell: number;
-    maxHp: number;
-    spent: boolean;
-    marked: boolean;
-    readyAt: number;
-};
-export type Mode = 'deploy' | 'move' | 'attack' | 'skill';
-export type Action = { kind: Mode | 'end'; id: number; cell?: number } | { kind: 'ready' };
-type LogEntry = { round: number; action: Action; events: BattleEvent[] };
-export type Battle = {
-    readonly arenaId: string;
-    units: Unit[];
-    log: LogEntry[];
-    ready: boolean[];
-    round: number;
-    turn: number;
-    moved: number | null;
-    score: number[];
-    winner: number | 'draw' | null;
-};
+export { canReady, occupant, selectable } from './state';
+export type { Action, Battle, Rules, TargetedAction, Unit } from './state';
+// Числа режима стабильны: партия копирует их в себя и не мутирует (ADR 0003).
+export const defaultRules: Rules = Object.freeze({ rounds: 5, destroyPoints: 2, beaconPoints: 2 });
 
-export function newBattle(arenaId = defaultArenaId, rosters = squads.map(s => s.units)): Battle {
+export function newBattle(
+    arenaId = defaultArenaId,
+    rosters = squads.map(s => s.units),
+    rules: Partial<Rules> = {}
+): Battle {
     const arena = getArena(arenaId);
+    const resolved: Rules = { ...defaultRules, ...rules };
+    if (!Number.isInteger(resolved.rounds) || resolved.rounds < 1)
+        throw new Error('Invalid rules: rounds must be an integer >= 1');
+    if (!Number.isInteger(resolved.destroyPoints) || resolved.destroyPoints < 0)
+        throw new Error('Invalid rules: destroyPoints must be an integer >= 0');
+    if (!Number.isInteger(resolved.beaconPoints) || resolved.beaconPoints < 0)
+        throw new Error('Invalid rules: beaconPoints must be an integer >= 0');
     const units: Unit[] = [];
     if (rosters.length !== 2) throw new Error('Expected two squads');
     for (const [side, roster] of rosters.entries()) {
@@ -60,6 +61,7 @@ export function newBattle(arenaId = defaultArenaId, rosters = squads.map(s => s.
     }
     return {
         arenaId,
+        rules: resolved,
         units,
         log: [],
         ready: [false, false],
@@ -71,87 +73,27 @@ export function newBattle(arenaId = defaultArenaId, rosters = squads.map(s => s.
     };
 }
 
-export const occupant = (state: Battle, cell: number) => state.units.find(u => u.hp && u.cell >= 0 && u.cell === cell);
-export const canReady = (state: Battle) =>
-    state.round === 0 && !state.ready[state.turn] && state.units.every(u => u.side !== state.turn || u.cell >= 0);
-export const selectable = (state: Battle, u: Unit) =>
-    state.winner === null &&
-    u.side === state.turn &&
-    u.hp > 0 &&
-    !u.spent &&
-    (state.round === 0 ? u.cell < 0 : u.cell >= 0) &&
-    (state.moved === null || state.moved === u.id);
-
-// Movement follows open tiles. Attacks follow a ray; skills use Manhattan distance.
-export function targets(state: Battle, u: Unit, mode: Mode) {
-    const arena = getArena(state.arenaId);
-    const cells = new Set<number>();
-    if (!selectable(state, u)) return cells;
-    if (state.round === 0) {
-        if (mode === 'deploy')
-            for (const cell of at(arena.zones, u.side)) {
-                if (!occupant(state, cell)) cells.add(cell);
-            }
-        return cells;
-    }
-    switch (mode) {
+// Цель выбирается действием бойца: у каждого действия своя геометрия — зона, трассы атаки, дистанция навыка.
+export function targets(state: Battle, u: Unit, command: TargetedAction) {
+    switch (command) {
         case 'deploy':
-            // Deployment is only queried in round zero, which returned above.
-            break;
-        case 'move': {
-            if (state.moved !== null) break;
-            let edge = [u.cell];
-            for (let step = 0; step < u.move; step++) {
-                const next: number[] = [];
-                for (const cell of edge)
-                    for (const n of adjacent(arena, cell)) {
-                        if (!cells.has(n) && passable(arena, n) && !occupant(state, n)) {
-                            cells.add(n);
-                            next.push(n);
-                        }
-                    }
-                edge = next;
-            }
-            break;
-        }
-        case 'attack': {
-            for (const n of adjacent(arena, u.cell)) {
-                const delta = n - u.cell;
-                for (let i = 1; i <= u.range; i++) {
-                    const cell = u.cell + delta * i;
-                    if (!arena.tiles[cell] || arena.tiles[cell] === 'rock' || distance(arena, cell - delta, cell) !== 1)
-                        break;
-                    const target = occupant(state, cell);
-                    if (target) {
-                        if (target.side !== u.side) cells.add(cell);
-                        break;
-                    }
-                }
-            }
-            break;
-        }
-        case 'skill': {
-            if (u.readyAt <= state.round) {
-                const skill = getSkill(u.skill);
-                for (const t of state.units) {
-                    if (!t.hp || (t.side === u.side) !== !!skill.ally || distance(arena, u.cell, t.cell) > skill.range)
-                        continue;
-                    if (!skill.valid || skill.valid(u, t, arena)) cells.add(t.cell);
-                }
-            }
-            break;
-        }
+            return deployAction.targets(state, u);
+        case 'move':
+            return moveAction.targets(state, u);
+        case 'attack':
+            return attackAction.targets(state, u);
+        case 'skill':
+            return skillAction.targets(state, u);
         default: {
-            // Untyped callers (raw JSON) land here: an unknown mode simply gets no targets.
-            const unknown: never = mode;
+            // Неизвестная команда (вызов из сырого JSON) просто не получает целей.
+            const unknown: never = command;
             void unknown;
+            return new Set<number>();
         }
     }
-    return cells;
 }
 
 export function play(state: Battle, action: Action): boolean {
-    const arena = getArena(state.arenaId);
     if (!action || typeof action !== 'object') return false;
     const events: BattleEvent[] = [];
     const emit: Emit = event => {
@@ -159,11 +101,10 @@ export function play(state: Battle, action: Action): boolean {
         applyEvent(state, event);
     };
     if (action.kind === 'ready') {
-        if (!canReady(state) || 'cell' in action || 'id' in action) return false;
+        if (!readyAction.available(state) || 'cell' in action || 'id' in action) return false;
         const round = state.round;
-        emit({ kind: 'SquadReady', side: state.turn });
-        if (state.ready.every(Boolean)) emit({ kind: 'RoundStarted', round: 1, side: 0 });
-        else emit({ kind: 'TurnPassed', side: 1 - state.turn });
+        readyAction.resolve(state, emit);
+        turnSystem.afterReady(state, emit);
         state.log.push({ round, action: { kind: 'ready' }, events });
         return true;
     }
@@ -172,44 +113,36 @@ export function play(state: Battle, action: Action): boolean {
     if (!actor || !selectable(state, actor)) return false;
     const { id, kind, cell } = action;
     const { round } = state;
+    // Снимок живых берётся до действия: очки за уничтоженных (SCORE-01) и смещения навыков считаются по нему.
+    const living = state.units.filter(u => u.hp);
+    // Флаг завершения активации объявляет модуль действия (конвенция тикета #13); play() читает его после действия.
+    let endsActivation = false;
     if (kind === 'end') {
-        if (!round || cell !== undefined) return false;
+        if (!endAction.available(state) || cell !== undefined) return false;
+        endAction.resolve();
+        endsActivation = endAction.endsActivation;
     } else {
         if (cell === undefined || !targets(state, actor, kind).has(cell)) return false;
         switch (kind) {
             case 'deploy': {
-                emit({ kind: 'Deployed', id, to: cell });
-                if (!canReady(state) && !state.ready[1 - state.turn])
-                    emit({ kind: 'TurnPassed', side: 1 - state.turn });
+                deployAction.resolve(id, cell, emit);
+                turnSystem.afterDeploy(state, emit);
                 state.log.push({ round, action: { kind, id, cell }, events });
                 return true;
             }
             case 'move': {
-                emit({ kind: 'Moved', id, from: actor.cell, to: cell });
-                state.log.push({ round, action: { kind, id, cell }, events });
-                return true;
+                moveAction.resolve(actor, cell, emit);
+                endsActivation = moveAction.endsActivation;
+                break;
             }
-            case 'attack':
+            case 'attack': {
+                attackAction.resolve(actor, occupant(state, cell)!, cell, emit);
+                endsActivation = attackAction.endsActivation;
+                break;
+            }
             case 'skill': {
-                const living = state.units.filter(u => u.hp);
-                const target = occupant(state, cell)!;
-                if (kind === 'attack') {
-                    emit({ kind: 'Attacked', id, from: actor.cell, target: target.id, cell });
-                    hit(target, actor.damage, emit);
-                } else {
-                    emit({
-                        kind: 'SkillUsed',
-                        id,
-                        from: actor.cell,
-                        target: target.id,
-                        cell,
-                        readyAt: state.round + 2
-                    });
-                    getSkill(actor.skill).apply(actor, target, living, arena, emit);
-                }
-                for (const u of living)
-                    if (!u.hp)
-                        emit({ kind: 'PointsAwarded', side: state.turn, points: 2, reason: 'destroyed', id: u.id });
+                skillAction.resolve(state, actor, occupant(state, cell)!, living, emit);
+                endsActivation = skillAction.endsActivation;
                 break;
             }
             default: {
@@ -218,23 +151,13 @@ export function play(state: Battle, action: Action): boolean {
             }
         }
     }
-    emit({ kind: 'ActivationEnded', id });
-    const opponent = 1 - state.turn;
-    if (!state.units.some(u => u.side === opponent && u.hp)) {
-        emit({ kind: 'BattleEnded', winner: state.turn });
-    } else if (state.units.some(u => u.hp && !u.spent && u.side === opponent)) {
-        emit({ kind: 'TurnPassed', side: opponent });
-    } else if (!state.units.some(u => u.hp && !u.spent)) {
-        emit({ kind: 'RoundEnded', round: state.round });
-        const owner = occupant(state, arena.beacon);
-        if (owner) emit({ kind: 'PointsAwarded', side: owner.side, points: 2, reason: 'beacon', id: owner.id });
-        if (state.round === rounds) {
-            const a = at(state.score, 0);
-            const b = at(state.score, 1);
-            emit({ kind: 'BattleEnded', winner: a === b ? 'draw' : a > b ? 0 : 1 });
-        } else {
-            emit({ kind: 'RoundStarted', round: state.round + 1, side: state.round % 2 });
-        }
+    // Единый порядок расчёта после действия (тикет #13): очки за уничтоженных (SCORE-01);
+    // если активация завершена: ActivationEnded → победа уничтожением (SCORE-01) → очередь (TURN-01) →
+    // если ходить некем, расчёт раунда (SCORE-02). У move флаг false (TURN-02): расчёт заканчивается очками.
+    scoreSystem.awardDestroyed(state, living, emit);
+    if (endsActivation) {
+        emit({ kind: 'ActivationEnded', id });
+        if (!victorySystem.elimination(state, emit) && !turnSystem.pass(state, emit)) roundSystem.end(state, emit);
     }
     // At this point cell is undefined only for 'end' (checked above), so narrowing by cell keeps the journal shape.
     state.log.push({ round, action: cell === undefined ? { kind, id } : { kind, id, cell }, events });

@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { getArena, getArenaMap } from './game/arenas';
 import { at } from './game/at';
 import type { BattleEvent } from './game/events';
-import { squads, type Battle, type Mode, type Unit } from './game/main';
+import { squads, type Battle, type TargetedAction, type Unit } from './game/main';
 import { distance, type Arena } from './game/map';
 import { getSkill } from './game/skills';
 import { summarize } from './summary';
@@ -23,7 +23,7 @@ export type BoardHooks = {
     beep: (hz: number, delay?: number) => void;
 };
 
-export type BoardState = { battle: Battle; active: Unit; legal: Set<number>; mode: Mode; canAct: boolean };
+export type BoardState = { battle: Battle; active: Unit; legal: Set<number>; command: TargetedAction; canAct: boolean };
 
 export type BoardView = {
     sync: (state: BoardState) => void;
@@ -338,7 +338,7 @@ class BattleScene extends Phaser.Scene {
         g.lineStyle(2, 0xffef88, 1).strokeRect(x - 15, y - 15, 30, 30);
     }
 
-    /** Mode-specific target highlight, mirroring the former CSS hints. */
+    /** Command-specific target highlight, mirroring the former CSS hints. */
     private drawHints() {
         const g = this.hint,
             d = this.danger;
@@ -350,13 +350,13 @@ class BattleScene extends Phaser.Scene {
             const { x, y } = this.center(cell);
             const left = x - S / 2,
                 top = y - S / 2;
-            if (s.mode === 'deploy') {
+            if (s.command === 'deploy') {
                 const color = at(zoneColor, s.active.side);
                 g.fillStyle(color, 0.44).fillRect(left, top, S, S);
                 g.lineStyle(2, color, 1).strokeRect(left + 1, top + 1, S - 2, S - 2);
                 g.fillStyle(color, 1).fillCircle(x, y, 3.8);
                 g.fillStyle(0xffffff, 1).fillCircle(x, y, 2.2);
-            } else if (s.mode === 'move') {
+            } else if (s.command === 'move') {
                 if (cell === this.arena.beacon) {
                     g.lineStyle(3, 0xa0f4ff, 1).strokeRect(left + 1.5, top + 1.5, S - 3, S - 3);
                     continue;
@@ -366,7 +366,7 @@ class BattleScene extends Phaser.Scene {
                 g.fillStyle(0x318bc6, 1).fillCircle(x, y, 3.8);
                 g.fillStyle(0xc0faff, 1).fillCircle(x, y, 2.6);
             } else {
-                d.fillStyle(s.mode === 'skill' ? 0xaf59f7 : 0xf74b3a, 0.6).fillRect(left, top, S, S);
+                d.fillStyle(s.command === 'skill' ? 0xaf59f7 : 0xf74b3a, 0.6).fillRect(left, top, S, S);
                 d.lineStyle(3, 0xffefbf, 1).strokeRect(left + 1.5, top + 1.5, S - 3, S - 3);
             }
         }

@@ -1,6 +1,6 @@
 import { at } from './game/at';
 import { getArena } from './game/arenas';
-import { canReady, occupant, play, rounds, selectable, squads, targets, type Action } from './game/main';
+import { canReady, occupant, play, selectable, squads, targets, type Action } from './game/main';
 import { coordinate, type Arena } from './game/map';
 import { getSkill } from './game/skills';
 import { turnStatus, type Session } from './online';
@@ -26,7 +26,7 @@ function snapshot(session: Session) {
         phase: battle.round === 0 ? 'deployment' : 'battle',
         canReady: phase === 'ready' && canReady(battle),
         round: battle.round,
-        rounds,
+        rounds: battle.rules.rounds,
         turn: battle.turn,
         lockedUnit: battle.moved,
         winner: battle.winner,

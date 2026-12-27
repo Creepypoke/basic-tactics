@@ -10,19 +10,17 @@ import {
     newBattle,
     occupant,
     play,
-    rounds,
     selectable,
     squads,
     targets,
     type Action,
-    type Mode,
+    type TargetedAction,
     type Unit
 } from './game/main';
 import { coordinate, passable } from './game/map';
 import { getSkill } from './game/skills';
 import type { BoardView } from './scene';
 import { icon } from './icons';
-import { journalContent } from './journal';
 import { connect, turnStatus } from './online';
 import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
@@ -37,7 +35,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = at(battle.units, 0);
-let mode: Mode = 'deploy';
+let command: TargetedAction = 'deploy';
 const launch = readTelegramLaunch(location.search, location.hash);
 const live = new URLSearchParams(location.search).get('live');
 const spectator = live !== null;
@@ -95,18 +93,28 @@ function header() {
     </div>`;
 }
 
+// Loaded on first opening: keeps the main script within the first TCP window.
+let journalContent: typeof import('./journal').journalContent | undefined;
+
 function drawJournal(latest = false) {
-    if (!journal.open) return;
+    if (!journal.open || !journalContent) return;
     const entries = $('#journal .entries');
     const atEnd = entries.scrollHeight - entries.clientHeight - entries.scrollTop < 4;
     entries.innerHTML = journalContent(battle);
     if (latest || atEnd) entries.scrollTop = entries.scrollHeight;
 }
 
-function openJournal() {
+async function openJournal() {
     if (wide.matches) journal.show();
     else journal.showModal();
     $('header [data-btn="journal"]').setAttribute('aria-expanded', 'true');
+    try {
+        ({ journalContent } = await import('./journal'));
+    } catch (error) {
+        console.error(error);
+        $('#journal .entries').textContent = 'Не удалось загрузить журнал';
+        return;
+    }
     drawJournal(true);
 }
 journal.addEventListener('close', () =>
@@ -115,7 +123,7 @@ journal.addEventListener('close', () =>
 wide.addEventListener('change', () => {
     if (!journal.open) return;
     journal.close();
-    openJournal();
+    void openJournal();
 });
 
 // The Phaser canvas draws the field. Its hidden DOM mirror supports keyboard and screen-reader play.
@@ -145,7 +153,7 @@ function syncMirror() {
 }
 
 function boardState() {
-    return { battle, active, legal: targets(battle, active, mode), mode, canAct: canPlay() };
+    return { battle, active, legal: targets(battle, active, command), command, canAct: canPlay() };
 }
 async function mountBoard() {
     try {
@@ -174,13 +182,13 @@ const sprite = (u: Unit) => `<img alt="" src="/${u.sprite}.png" width="36" heigh
 
 function drawField() {
     const arena = syncMirror();
-    const legal = targets(battle, active, mode);
+    const legal = targets(battle, active, command);
     const action = {
         deploy: `высадить: ${active.name}`,
         move: 'переместиться',
         attack: 'атаковать',
         skill: `применить навык «${getSkill(active.skill).name}»`
-    }[mode];
+    }[command];
     // Canvas rendering lives in the Phaser scene; this mirror keeps the
     // screen-reader/keyboard surface equivalent to the old DOM grid.
     a11yCells.forEach((el, cell) => {
@@ -199,7 +207,7 @@ function drawField() {
                 (active === u && battle.round > 0 && battle.winner === null ? ', выбран' : '')
         );
     });
-    boardView?.sync({ battle, active, legal, mode, canAct: canPlay() });
+    boardView?.sync({ battle, active, legal, command, canAct: canPlay() });
 }
 
 function drawScore() {
@@ -216,8 +224,8 @@ function drawScore() {
         return;
     }
     $('.score').innerHTML = `${team(0)}
-        <div class="round">Раунд ${battle.round}<span> / ${rounds}</span>
-        <div>${Array.from({ length: rounds }, (_, i) => `<i class="${i < battle.round ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="round">Раунд ${battle.round}<span> / ${battle.rules.rounds}</span>
+        <div>${Array.from({ length: battle.rules.rounds }, (_, i) => `<i class="${i < battle.round ? 'on' : ''}"></i>`).join('')}</div>
         </div>${team(1)}`;
 }
 
@@ -229,8 +237,8 @@ function drawPanel() {
     const moves = battle.moved === null;
     const ready = u.readyAt <= battle.round;
     const over = battle.winner !== null;
-    const action = (key: Mode, label: string, info: string, enabled = true) => `
-        <button class="action ${key}" data-btn="${key}" aria-pressed="${mode === key}"
+    const action = (key: TargetedAction, label: string, info: string, enabled = true) => `
+        <button class="action ${key}" data-btn="${key}" aria-pressed="${command === key}"
             ${!enabled || !canPlay() ? 'disabled' : ''}>
             ${icon(key)}<span>${label}<small>${info}</small></span>
         </button>`;
@@ -295,7 +303,7 @@ function drawPanel() {
         </section>
         <div class="panel goal">${icon('flag')}<div>Контроль маяка
         <small>${owner ? `${at(squads, owner.side).name} удерживает маяк` : 'Удержите до конца раунда'}</small>
-        </div><b>+2</b></div>`;
+        </div><b>+${battle.rules.beaconPoints}</b></div>`;
 }
 function render() {
     $('#toast').textContent = '';
@@ -324,7 +332,7 @@ function select(u: Unit) {
     }
     if (u === active || !canPlay() || !selectable(battle, u)) return inspect(u);
     active = u;
-    mode = battle.round ? 'move' : 'deploy';
+    command = battle.round ? 'move' : 'deploy';
     render();
 }
 
@@ -332,7 +340,7 @@ function tap(cell: number) {
     beep(340);
     const u = occupant(battle, cell);
     if (spectator) return u && inspect(u);
-    if (canPlay() && targets(battle, active, mode).has(cell)) return act({ kind: mode, id: active.id, cell });
+    if (canPlay() && targets(battle, active, command).has(cell)) return act({ kind: command, id: active.id, cell });
     if (u) return select(u);
     if (!battle.round)
         return toast(
@@ -343,12 +351,13 @@ function tap(cell: number) {
                   : 'Выберите свободную клетку своей зоны'
         );
     const arena = getArena(battle.arenaId);
-    if (cell === arena.beacon) return toast('Займите маяк до конца раунда: +2 очка');
+    if (cell === arena.beacon)
+        return toast(`Займите маяк до конца раунда. Очки за него: +${battle.rules.beaconPoints}`);
     if (!passable(arena, cell)) return toast('Непроходимая клетка');
     toast(
         !canPlay()
             ? 'Дождитесь своего хода'
-            : mode === 'move'
+            : command === 'move'
               ? 'Выберите подсвеченную клетку'
               : 'Выберите подсвеченную цель'
     );
@@ -366,7 +375,7 @@ function refresh(seen?: number) {
     const fresh = battle.log.slice(seen ?? battle.log.length);
     if (seen === undefined) boardView?.reset();
     active = battle.units.find(u => selectable(battle, u)) ?? battle.units.find(u => u.hp && u.side === battle.turn)!;
-    mode = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
+    command = !battle.round ? 'deploy' : battle.moved === null ? 'move' : 'attack';
     render();
     if (spectator && dialog.open && dialog.dataset.unit) inspect(at(battle.units, Number(dialog.dataset.unit)));
     drawJournal(seen === undefined);
@@ -498,7 +507,7 @@ async function handleClick(event: MouseEvent) {
         case 'move':
         case 'attack':
         case 'skill': {
-            mode = key;
+            command = key;
             render();
             const legal = targets(battle, active, key);
             const skill = getSkill(active.skill);
@@ -596,6 +605,6 @@ registerWebMCP(session, act);
 void mountBoard();
 if (launch.isTelegram) initTelegram();
 if (live !== null) {
-    if (wide.matches) openJournal();
+    if (wide.matches) void openJournal();
     void watchLive(live);
 } else if (launch.room) join(launch.room);

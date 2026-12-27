@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import {
     canReady,
+    defaultRules,
     newBattle,
     occupant,
     play,
@@ -605,6 +606,45 @@ test('SCORE-01: an elimination win emits the exact event order and replays', () 
     expect(replay(initial, state)).toEqual(state);
 });
 
+test('SCORE-01, SK-BLAST: blast killing two enemies emits the exact event order and replays', () => {
+    const state = position(
+        waterArenaId,
+        { '2:3': dummy({ skill: 'blast', readyAt: 1 }) },
+        { '4:3': dummy({ hp: 2 }), '5:3': dummy({ hp: 2 }) }
+    );
+    const initial = structuredClone(state);
+    expect(play(state, { kind: 'skill', id: 0, cell: cellAt(state, '4:3') })).toBe(true);
+    expect(state.log).toHaveLength(1);
+    const { events } = state.log[0];
+    expect(events.map(e => e.kind)).toEqual([
+        'SkillUsed',
+        'Damaged',
+        'Destroyed',
+        'Damaged',
+        'Destroyed',
+        'PointsAwarded',
+        'PointsAwarded',
+        'ActivationEnded',
+        'BattleEnded'
+    ]);
+    expect(events[0]).toEqual({
+        kind: 'SkillUsed',
+        id: 0,
+        from: cellAt(state, '2:3'),
+        target: 1,
+        cell: cellAt(state, '4:3'),
+        readyAt: 3
+    });
+    expect(events[1]).toEqual({ kind: 'Damaged', id: 1, base: 2, bonus: 0, lost: 2 });
+    expect(events[3]).toEqual({ kind: 'Damaged', id: 2, base: 2, bonus: 0, lost: 2 });
+    expect(events[5]).toEqual({ kind: 'PointsAwarded', side: 0, points: 2, reason: 'destroyed', id: 1 });
+    expect(events[6]).toEqual({ kind: 'PointsAwarded', side: 0, points: 2, reason: 'destroyed', id: 2 });
+    expect(events.at(-1)).toEqual({ kind: 'BattleEnded', winner: 0 });
+    expect(state.score).toEqual([4, 0]);
+    expect(state.winner).toBe(0);
+    expect(replay(initial, state)).toEqual(state);
+});
+
 test('SCORE-02: closing a round on an occupied beacon emits the exact event order and replays', () => {
     const state = position(waterArenaId, { '2:3': dummy() }, { '5:3': dummy() });
     const initial = structuredClone(state);
@@ -670,4 +710,90 @@ test('TURN-02: extra fields of a valid command stay out of the journal', () => {
     expect(state.log[0].action).toEqual({ kind: 'move', id: 0, cell });
     expect(play(state, { kind: 'end', id: 0, extra: true } as Action)).toBe(true);
     expect(state.log[1].action).toEqual({ kind: 'end', id: 0 });
+});
+
+test('SCORE-01: a kill awards the configured points when the enemy squad survives', () => {
+    const state = position(
+        waterArenaId,
+        { '2:3': dummy({ damage: 5 }) },
+        { '3:3': dummy({ hp: 2 }), '4:3': dummy() },
+        { rules: { rounds: 5, destroyPoints: 3, beaconPoints: 2 } }
+    );
+    const initial = structuredClone(state);
+    expect(play(state, { kind: 'attack', id: 0, cell: cellAt(state, '3:3') })).toBe(true);
+    expect(state.log[0].events).toContainEqual({
+        kind: 'PointsAwarded',
+        side: 0,
+        points: 3,
+        reason: 'destroyed',
+        id: 1
+    });
+    expect(state.score).toEqual([3, 0]);
+    expect(state.winner).toBe(null);
+    expect(replay(initial, state)).toEqual(state);
+});
+
+test('SCORE-02: a two-round battle with three beacon points ends on schedule and scores each round', () => {
+    const state = position(
+        waterArenaId,
+        { '2:3': dummy() },
+        { '5:3': dummy() },
+        {
+            rules: { rounds: 2, destroyPoints: 3, beaconPoints: 3 }
+        }
+    );
+    expect(play(state, { kind: 'move', id: 0, cell: cellAt(state, '3:3') })).toBe(true);
+    skip(state);
+    skip(state);
+    expect(state.score).toEqual([3, 0]);
+    expect(state.round).toBe(2);
+    expect(state.winner).toBe(null);
+    skip(state);
+    skip(state);
+    expect(state.score).toEqual([6, 0]);
+    expect(state.round).toBe(2);
+    expect(state.winner).toBe(0);
+});
+
+test('SCORE-01, SCORE-02: zero point values emit no PointsAwarded events', () => {
+    const kill = position(
+        waterArenaId,
+        { '2:3': dummy({ damage: 5 }) },
+        { '3:3': dummy({ hp: 2 }), '4:3': dummy() },
+        { rules: { rounds: 5, destroyPoints: 0, beaconPoints: 2 } }
+    );
+    expect(play(kill, { kind: 'attack', id: 0, cell: cellAt(kill, '3:3') })).toBe(true);
+    expect(kill.log[0].events.some(e => e.kind === 'PointsAwarded')).toBe(false);
+    expect(kill.score).toEqual([0, 0]);
+
+    const beacon = position(
+        waterArenaId,
+        { '2:3': dummy() },
+        { '5:3': dummy() },
+        {
+            rules: { rounds: 5, destroyPoints: 2, beaconPoints: 0 }
+        }
+    );
+    expect(play(beacon, { kind: 'move', id: 0, cell: cellAt(beacon, '3:3') })).toBe(true);
+    skip(beacon);
+    skip(beacon);
+    expect(beacon.log.at(-1)?.events.some(e => e.kind === 'PointsAwarded')).toBe(false);
+    expect(beacon.score).toEqual([0, 0]);
+});
+
+test('newBattle validates and copies the mode numbers', () => {
+    expect(defaultRules).toEqual({ rounds: 5, destroyPoints: 2, beaconPoints: 2 });
+    const rules = { rounds: 3, destroyPoints: 1, beaconPoints: 4 };
+    const state = newBattle(waterArenaId, undefined, rules);
+    expect(state.rules).toEqual(rules);
+    expect(state.rules).not.toBe(rules);
+    rules.rounds = 99;
+    expect(state.rules.rounds).toBe(3);
+    const fresh = newBattle(waterArenaId);
+    expect(fresh.rules).not.toBe(defaultRules);
+    expect(defaultRules).toEqual({ rounds: 5, destroyPoints: 2, beaconPoints: 2 });
+    expect(() => newBattle(waterArenaId, undefined, { rounds: 0 })).toThrow('rounds');
+    expect(() => newBattle(waterArenaId, undefined, { rounds: 2.5 })).toThrow('rounds');
+    expect(() => newBattle(waterArenaId, undefined, { destroyPoints: -1 })).toThrow('destroyPoints');
+    expect(() => newBattle(waterArenaId, undefined, { beaconPoints: 1.5 })).toThrow('beaconPoints');
 });

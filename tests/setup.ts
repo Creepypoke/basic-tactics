@@ -1,4 +1,4 @@
-import { newBattle, occupant, rounds, squads, type Battle, type Unit } from '../src/game/main';
+import { defaultRules, newBattle, occupant, squads, type Battle, type Rules, type Unit } from '../src/game/main';
 import { getArena, registerArena } from '../src/game/arenas';
 import { coordinate, passable } from '../src/game/map';
 
@@ -35,7 +35,7 @@ export function dummy({
     maxHp = hp ?? 5,
     marked = false,
     spent = false,
-    readyAt = rounds + 1,
+    readyAt = defaultRules.rounds + 1,
     ...stats
 }: DummyOptions = {}) {
     return {
@@ -64,11 +64,12 @@ function resolveUnit(source: UnitSource) {
     return { profile, initial: {} };
 }
 
-export function deployment(arenaId: string, storm: UnitSource[], spark: UnitSource[]) {
+export function deployment(arenaId: string, storm: UnitSource[], spark: UnitSource[], rules?: Partial<Rules>) {
     const rosters = [storm.map(resolveUnit), spark.map(resolveUnit)];
     const state = newBattle(
         arenaId,
-        rosters.map(roster => roster.map(fighter => fighter.profile))
+        rosters.map(roster => roster.map(fighter => fighter.profile)),
+        rules
     );
     rosters.flat().forEach(({ initial }, id) => Object.assign(state.units[id], initial));
     return state;
@@ -85,9 +86,9 @@ export function position(
     arenaId: string,
     storm: Record<string, UnitSource>,
     spark: Record<string, UnitSource>,
-    { round = 1, turn = 0 } = {}
+    { round = 1, turn = 0, rules }: { round?: number; turn?: number; rules?: Partial<Rules> } = {}
 ) {
-    const state = deployment(arenaId, Object.values(storm), Object.values(spark));
+    const state = deployment(arenaId, Object.values(storm), Object.values(spark), rules);
     const arena = getArena(state.arenaId);
     const labels = [...Object.keys(storm), ...Object.keys(spark)];
     state.round = round;
