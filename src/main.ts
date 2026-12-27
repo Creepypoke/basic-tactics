@@ -294,7 +294,7 @@ function drawPanel() {
         </section>
         <div class="panel goal">${icon('flag')}<div>Контроль маяка
         <small>${owner ? `${at(squads, owner.side).name} удерживает маяк` : 'Удержите до конца раунда'}</small>
-        </div><b>+2</b></div>`;
+        </div><b>+${battle.rules.beaconPoints}</b></div>`;
 }
 function render() {
     $('#toast').textContent = '';
