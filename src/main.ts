@@ -10,12 +10,11 @@ import {
     newBattle,
     occupant,
     play,
-    rounds,
     selectable,
     squads,
     targets,
     type Action,
-    type Mode,
+    type TargetedAction,
     type Unit
 } from './game/main';
 import { coordinate, passable } from './game/map';
@@ -37,7 +36,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 $('#journal .close').innerHTML = icon('close');
 let battle = newBattle();
 let active = at(battle.units, 0);
-let mode: Mode = 'deploy';
+let mode: TargetedAction = 'deploy';
 const launch = readTelegramLaunch(location.search, location.hash);
 const live = new URLSearchParams(location.search).get('live');
 const spectator = live !== null;
@@ -216,8 +215,8 @@ function drawScore() {
         return;
     }
     $('.score').innerHTML = `${team(0)}
-        <div class="round">Раунд ${battle.round}<span> / ${rounds}</span>
-        <div>${Array.from({ length: rounds }, (_, i) => `<i class="${i < battle.round ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="round">Раунд ${battle.round}<span> / ${battle.rules.rounds}</span>
+        <div>${Array.from({ length: battle.rules.rounds }, (_, i) => `<i class="${i < battle.round ? 'on' : ''}"></i>`).join('')}</div>
         </div>${team(1)}`;
 }
 
@@ -229,7 +228,7 @@ function drawPanel() {
     const moves = battle.moved === null;
     const ready = u.readyAt <= battle.round;
     const over = battle.winner !== null;
-    const action = (key: Mode, label: string, info: string, enabled = true) => `
+    const action = (key: TargetedAction, label: string, info: string, enabled = true) => `
         <button class="action ${key}" data-btn="${key}" aria-pressed="${mode === key}"
             ${!enabled || !canPlay() ? 'disabled' : ''}>
             ${icon(key)}<span>${label}<small>${info}</small></span>
@@ -343,7 +342,7 @@ function tap(cell: number) {
                   : 'Выберите свободную клетку своей зоны'
         );
     const arena = getArena(battle.arenaId);
-    if (cell === arena.beacon) return toast('Займите маяк до конца раунда: +2 очка');
+    if (cell === arena.beacon) return toast(`Займите маяк до конца раунда: +${battle.rules.beaconPoints} очка`);
     if (!passable(arena, cell)) return toast('Непроходимая клетка');
     toast(
         !canPlay()

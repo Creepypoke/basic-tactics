@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { getArena, getArenaMap } from './game/arenas';
 import { at } from './game/at';
 import type { BattleEvent } from './game/events';
-import { squads, type Battle, type Mode, type Unit } from './game/main';
+import { squads, type Battle, type TargetedAction, type Unit } from './game/main';
 import { distance, type Arena } from './game/map';
 import { getSkill } from './game/skills';
 import { summarize } from './summary';
@@ -23,7 +23,7 @@ export type BoardHooks = {
     beep: (hz: number, delay?: number) => void;
 };
 
-export type BoardState = { battle: Battle; active: Unit; legal: Set<number>; mode: Mode; canAct: boolean };
+export type BoardState = { battle: Battle; active: Unit; legal: Set<number>; mode: TargetedAction; canAct: boolean };
 
 export type BoardView = {
     sync: (state: BoardState) => void;

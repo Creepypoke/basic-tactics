@@ -1,4 +1,4 @@
-import { newBattle, occupant, rounds, squads, type Battle, type Unit } from '../src/game/main';
+import { defaultRules, newBattle, occupant, squads, type Battle, type Unit } from '../src/game/main';
 import { getArena, registerArena } from '../src/game/arenas';
 import { coordinate, passable } from '../src/game/map';
 
@@ -35,7 +35,7 @@ export function dummy({
     maxHp = hp ?? 5,
     marked = false,
     spent = false,
-    readyAt = rounds + 1,
+    readyAt = defaultRules.rounds + 1,
     ...stats
 }: DummyOptions = {}) {
     return {
