@@ -135,3 +135,36 @@ test('parseSnapshot: checks the battle shape and its log', () => {
         })
     ).toBeNull();
 });
+
+test('parseSnapshot: rejects a battle without valid rules', () => {
+    const battle = snapshotFixture().battle;
+    const { rules, ...withoutRules } = battle;
+    expect(rules).toEqual({ rounds: 5, destroyPoints: 2, beaconPoints: 2 });
+    expect(parseSnapshot({ ...snapshotFixture(), battle: withoutRules })).toBeNull();
+    expect(parseSnapshot({ ...snapshotFixture(), battle: { ...battle, rules: null } })).toBeNull();
+    expect(parseSnapshot({ ...snapshotFixture(), battle: { ...battle, rules: 'rules' } })).toBeNull();
+    expect(
+        parseSnapshot({
+            ...snapshotFixture(),
+            battle: { ...battle, rules: { rounds: 0, destroyPoints: 2, beaconPoints: 2 } }
+        })
+    ).toBeNull();
+    expect(
+        parseSnapshot({
+            ...snapshotFixture(),
+            battle: { ...battle, rules: { rounds: 1.5, destroyPoints: 2, beaconPoints: 2 } }
+        })
+    ).toBeNull();
+    expect(
+        parseSnapshot({
+            ...snapshotFixture(),
+            battle: { ...battle, rules: { rounds: 2, destroyPoints: -1, beaconPoints: 2 } }
+        })
+    ).toBeNull();
+    expect(
+        parseSnapshot({
+            ...snapshotFixture(),
+            battle: { ...battle, rules: { rounds: 2, destroyPoints: 2, beaconPoints: '2' } }
+        })
+    ).toBeNull();
+});
