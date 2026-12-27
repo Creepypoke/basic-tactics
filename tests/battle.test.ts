@@ -605,6 +605,45 @@ test('SCORE-01: an elimination win emits the exact event order and replays', () 
     expect(replay(initial, state)).toEqual(state);
 });
 
+test('SCORE-01, SK-BLAST: blast killing two enemies emits the exact event order and replays', () => {
+    const state = position(
+        waterArenaId,
+        { '2:3': dummy({ skill: 'blast', readyAt: 1 }) },
+        { '4:3': dummy({ hp: 2 }), '5:3': dummy({ hp: 2 }) }
+    );
+    const initial = structuredClone(state);
+    expect(play(state, { kind: 'skill', id: 0, cell: cellAt(state, '4:3') })).toBe(true);
+    expect(state.log).toHaveLength(1);
+    const { events } = state.log[0];
+    expect(events.map(e => e.kind)).toEqual([
+        'SkillUsed',
+        'Damaged',
+        'Destroyed',
+        'Damaged',
+        'Destroyed',
+        'PointsAwarded',
+        'PointsAwarded',
+        'ActivationEnded',
+        'BattleEnded'
+    ]);
+    expect(events[0]).toEqual({
+        kind: 'SkillUsed',
+        id: 0,
+        from: cellAt(state, '2:3'),
+        target: 1,
+        cell: cellAt(state, '4:3'),
+        readyAt: 3
+    });
+    expect(events[1]).toEqual({ kind: 'Damaged', id: 1, base: 2, bonus: 0, lost: 2 });
+    expect(events[3]).toEqual({ kind: 'Damaged', id: 2, base: 2, bonus: 0, lost: 2 });
+    expect(events[5]).toEqual({ kind: 'PointsAwarded', side: 0, points: 2, reason: 'destroyed', id: 1 });
+    expect(events[6]).toEqual({ kind: 'PointsAwarded', side: 0, points: 2, reason: 'destroyed', id: 2 });
+    expect(events.at(-1)).toEqual({ kind: 'BattleEnded', winner: 0 });
+    expect(state.score).toEqual([4, 0]);
+    expect(state.winner).toBe(0);
+    expect(replay(initial, state)).toEqual(state);
+});
+
 test('SCORE-02: closing a round on an occupied beacon emits the exact event order and replays', () => {
     const state = position(waterArenaId, { '2:3': dummy() }, { '5:3': dummy() });
     const initial = structuredClone(state);
