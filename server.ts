@@ -1,12 +1,14 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
 import { newBattle, play, type Battle } from './src/game/main';
-import { parseCommand, parseJoin, SNAPSHOT_VERSION } from './src/protocol';
+import { parseCommand, parseJoin, parseStream, SNAPSHOT_VERSION } from './src/protocol';
 import { staticResponse } from './src/static';
+import { dataDir, gameVersion, openStats, type Game } from './src/stats';
 
 type Client = { code: string; side: number };
 type Room = {
     battle: Battle;
+    game: Game;
     watch: string;
     keys: string[];
     players: (ServerWebSocket<Client> | null)[];
@@ -15,6 +17,42 @@ type Room = {
 const rooms = new Map<string, Room>();
 const streams = new Map<string, Room>();
 const production = process.argv.includes('--production');
+// Недоступный каталог данных останавливает запуск: иначе партии терялись бы незаметно.
+const stats = openStats(dataDir());
+const version = gameVersion();
+
+// Вызывать до первой команды: здесь запоминается начальное состояние партии.
+const newGame = (source: Game['source'], battle: Battle): Game => ({
+    id: crypto.randomUUID(),
+    version,
+    source,
+    initial: JSON.stringify(battle)
+});
+
+// Сетевая партия попадает в базу с первой командой. Сбой записи не должен прерывать игру.
+function save(game: Game, battle: Battle) {
+    try {
+        stats.save(game, battle);
+    } catch (error) {
+        console.error('Не удалось сохранить партию:', error);
+    }
+}
+
+// Локальную партию сервер не видел, поэтому переигрывает её команды и сверяет результат с присланным журналом.
+// Так отсеиваются и подделки, и партии, сыгранные на другой версии правил.
+async function saveLocal(req: Request) {
+    const log = parseStream(await req.json().catch(() => null));
+    const battle = newBattle();
+    const game = newGame('local', battle);
+    const legal = log?.every(entry => {
+        const action = parseCommand(entry.action);
+        return action !== null && play(battle, action);
+    });
+    if (!legal || battle.winner === null || !Bun.deepEquals(battle.log, log))
+        return new Response('Bad battle', { status: 400 });
+    save(game, battle);
+    return new Response(null, { status: 204 });
+}
 
 function journal(room: Room) {
     return JSON.stringify({ version: SNAPSHOT_VERSION, log: room.battle.log });
@@ -41,6 +79,8 @@ function broadcast(room: Room) {
 export const server = Bun.serve<Client>({
     port: Number(process.env.PORT ?? 8080),
     development: !production,
+    // Самый большой запрос — журнал локальной партии, десятки килобайт.
+    maxRequestBodySize: 256 * 1024,
     routes: production ? {} : { '/': home },
     async fetch(req, listener) {
         const url = new URL(req.url),
@@ -50,6 +90,7 @@ export const server = Bun.serve<Client>({
             if (listener.upgrade(req, { data: { code: watch, side: -2 } })) return undefined;
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
+        if (path === '/battles' && req.method === 'POST') return saveLocal(req);
         if (path === '/healthz') return new Response('ok');
         return staticResponse(path, req, production ? 'dist' : 'public');
     },
@@ -78,8 +119,11 @@ export const server = Bun.serve<Client>({
                     do {
                         code = crypto.randomUUID().slice(0, 8).toUpperCase();
                     } while (rooms.has(code));
+                    const battle = newBattle();
                     const room: Room = {
-                        battle: newBattle(),
+                        battle,
+                        // Свой id: код комнаты и ссылка для зрителей дают доступ к партии, в базе их нет.
+                        game: newGame('online', battle),
                         watch: crypto.randomUUID(),
                         keys: [],
                         players: [null, null],
@@ -112,8 +156,10 @@ export const server = Bun.serve<Client>({
                 room.players.every(Boolean) &&
                 room.battle.turn === side &&
                 play(room.battle, action)
-            )
+            ) {
+                save(room.game, room.battle);
                 broadcast(room);
+            }
         },
         close(ws) {
             const { code, side } = ws.data;

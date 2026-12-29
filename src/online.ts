@@ -1,5 +1,5 @@
 import type { Battle, Action } from './game/main';
-import { isForeignVersion, parseSnapshot, type Snapshot } from './protocol';
+import { isForeignVersion, parseSnapshot, SNAPSHOT_VERSION, type Snapshot } from './protocol';
 
 export type Session = {
     battle: Battle;
@@ -27,6 +27,13 @@ const error: Record<number, string> = {
     4003: 'В комнате уже два игрока',
     4004: 'Комната не найдена'
 };
+
+// Доигранная локальная партия уходит в статистику сервера. Без связи она просто не учитывается.
+export function report({ log }: Battle) {
+    const body = JSON.stringify({ version: SNAPSHOT_VERSION, log });
+    // keepalive: запрос дойдёт, даже если сразу после боя закрыть страницу.
+    fetch('/battles', { method: 'POST', body, keepalive: true }).catch(() => {});
+}
 
 export function connect(code: string, update: (data: Snapshot | null, error?: string) => void) {
     let ws: WebSocket;

@@ -55,6 +55,7 @@ jobs:
                   context: .
                   push: ${{ env.PUBLISH == 'true' }}
                   platforms: ${{ env.PUBLISH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
+                  build-args: APP_VERSION=${{ github.sha }}
                   # GHCR требует имя репозитория в нижнем регистре, поэтому не ${{ github.repository }}
                   tags: |
                       ghcr.io/creepypoke/basic-tactics:latest

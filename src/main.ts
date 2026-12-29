@@ -21,7 +21,7 @@ import { coordinate, passable } from './game/map';
 import { getSkill } from './game/skills';
 import type { BoardView } from './scene';
 import { icon } from './icons';
-import { connect, OUTDATED, turnStatus } from './online';
+import { connect, OUTDATED, report, turnStatus } from './online';
 import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
 
@@ -367,6 +367,7 @@ async function act(action: Action) {
     if (!canPlay()) return false;
     if (online) return online.send(action, battle.log.length);
     if (!play(battle, action)) return false;
+    if (battle.winner !== null) report(battle);
     refresh(battle.log.length - 1);
     return true;
 }

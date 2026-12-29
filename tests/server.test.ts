@@ -1,16 +1,26 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { targets } from '../src/game/main';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { applyEvent } from '../src/game/events';
+import { canReady, newBattle, play, selectable, targets, type Action, type Battle } from '../src/game/main';
 import { parseSnapshot, parseStream, type Snapshot } from '../src/protocol';
+import { openStats } from '../src/stats';
 
 const key = '0123456789abcdef0123456789abcdef';
 const guestKey = 'fedcba9876543210fedcba9876543210';
 
 let port = 0;
+let dataDir = '';
 let stop: (() => Promise<void>) | undefined;
 
 beforeAll(async () => {
     // Port 0 asks the OS for a free port so the test cannot clash with a running game.
     process.env.PORT = '0';
+    // The server must not write test battles into the developer's own data directory.
+    dataDir = await mkdtemp(join(tmpdir(), 'basic-tactics-'));
+    process.env.DATA_DIR = dataDir;
+    process.env.APP_VERSION = 'test-commit';
     const { server } = await import('../server');
     port = Number(server.url.port);
     stop = () => server.stop(true);
@@ -18,6 +28,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await stop?.();
+    await rm(dataDir, { recursive: true, force: true });
 });
 
 function connect(): Promise<WebSocket> {
@@ -99,4 +110,96 @@ test('VIEW-01: the server sends viewers a versioned journal on join and after a 
     viewer.close();
     host.close();
     guest.close();
+});
+
+// Deploys everyone, then skips every activation: nobody holds the beacon, so the battle ends in a 0:0 draw.
+function passive(battle: Battle): Action {
+    if (canReady(battle)) return { kind: 'ready' };
+    const unit = battle.units.find(u => selectable(battle, u));
+    if (!unit) throw new Error('Некем ходить');
+    if (battle.round) return { kind: 'end', id: unit.id };
+    const cell = [...targets(battle, unit, 'deploy')][0];
+    return { kind: 'deploy', id: unit.id, cell };
+}
+
+test('the server stores an unfinished battle after each command and its result at the end', async () => {
+    const stats = openStats(dataDir);
+    const known = new Set(stats.battles().map(({ id }) => id));
+    const added = () => stats.battles().filter(({ id }) => !known.has(id));
+
+    const host = await connect();
+    host.send(JSON.stringify({ code: '', key }));
+    const room = await nextSnapshot(host);
+    if (!room) throw new Error('Сервер не прислал распознанный снимок');
+    const joined = nextSnapshot(host);
+    const guest = await connect();
+    guest.send(JSON.stringify({ code: room.code, key: guestKey }));
+    await joined;
+    // A room without commands is not a battle yet.
+    expect(added()).toEqual([]);
+
+    let { battle } = room;
+    const step = async () => {
+        const update = nextSnapshot(host);
+        (battle.turn === 0 ? host : guest).send(JSON.stringify(passive(battle)));
+        const next = await update;
+        if (!next) throw new Error('Сервер не прислал распознанный снимок');
+        battle = next.battle;
+    };
+
+    await step();
+    expect(added()).toMatchObject([
+        { version: 'test-commit', source: 'online', round: 0, score: [0, 0], winner: null }
+    ]);
+    expect(added()[0].log).toEqual(battle.log);
+
+    while (battle.winner === null) await step();
+    const stored = added();
+    expect(stored).toMatchObject([{ round: 5, score: [0, 0], winner: 'draw' }]);
+    expect(JSON.stringify(stored)).not.toContain(key);
+    expect(JSON.stringify(stored)).not.toContain(room.code);
+
+    // ADR 0002: the stored events alone restore the battle, whatever the current rules and squads are.
+    const { initial, log } = stored[0];
+    for (const entry of log) for (const event of entry.events) applyEvent(initial, event);
+    expect({ ...initial, log }).toEqual(battle);
+
+    stats.close();
+    host.close();
+    guest.close();
+});
+
+function post(body: unknown) {
+    return fetch(`http://127.0.0.1:${port}/battles`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+test('the server stores a finished local battle only if replaying its commands gives the same journal', async () => {
+    const stats = openStats(dataDir);
+    const before = stats.battles().length;
+    const battle = newBattle();
+    while (battle.winner === null) play(battle, passive(battle));
+    const { log } = battle;
+
+    const forged = structuredClone(log);
+    forged[forged.length - 1].events.pop();
+    forged[forged.length - 1].events.push({ kind: 'BattleEnded', winner: 0 });
+    const rejected = [
+        null,
+        { version: 2, log },
+        { version: 1, log: [] },
+        { version: 1, log: log.slice(0, -1) },
+        { version: 1, log: [...log, log[0]] },
+        { version: 1, log: forged }
+    ];
+    for (const body of rejected) expect((await post(body)).status).toBe(400);
+    expect((await fetch(`http://127.0.0.1:${port}/battles`, { method: 'POST', body: '{' })).status).toBe(400);
+    expect(stats.battles()).toHaveLength(before);
+
+    expect((await post({ version: 1, log })).status).toBe(204);
+    const stored = stats.battles().slice(before);
+    expect(stored).toMatchObject([
+        { version: 'test-commit', source: 'local', round: 5, score: [0, 0], winner: 'draw' }
+    ]);
+    expect(stored[0].log).toEqual(log);
+    stats.close();
 });
