@@ -9,6 +9,8 @@ import { openStats } from '../src/stats';
 // с уникальным query-суффиксом и получает свой экземпляр со своим каталогом.
 let dir = '';
 
+type ServerMod = { server: { url: URL; stop: (close: boolean) => Promise<void> } };
+
 beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'bt-page-'));
     process.env.DATA_DIR = join(dir, 'data');
@@ -20,9 +22,22 @@ afterEach(async () => {
 });
 
 async function startServer() {
-    const mod = await import(`../server?test=${Math.random()}`);
-    const port = Number((mod.server as { url: URL }).url.port);
-    return { port, stop: () => (mod.server as { stop: (c: boolean) => Promise<void> }).stop(true) };
+    const mod: unknown = await import(`../server?test=${Math.random()}`);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Динамический импорт bun: типизировать нечем.
+    const server = (mod as ServerMod).server;
+    return { port: Number(server.url.port), stop: () => server.stop(true) };
+}
+
+type ApiQuery = { sort: string; dir: string };
+type ApiRow = { id: string; version: string; source: 'online' | 'local'; winner: number | 'draw' | null };
+type ApiResponse = { query: ApiQuery; rows: ApiRow[] };
+
+async function api(port: number, qs: string): Promise<ApiResponse> {
+    const res = await fetch(`http://127.0.0.1:${port}/stats/api?${qs}`);
+    expect(res.status).toBe(200);
+    const data: unknown = await res.json();
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Ответ fetch.json типизировать нечем.
+    return data as ApiResponse;
 }
 
 test('GET /stats returns HTML page', async () => {
@@ -49,10 +64,7 @@ test('GET /stats/api returns battles with query metadata', async () => {
     db.close();
 
     const { port, stop } = await startServer();
-    const res = await fetch(`http://127.0.0.1:${port}/stats/api`);
-    expect(res.status).toBe(200);
-    const data = await res.json();
-    expect(Array.isArray(data.rows)).toBe(true);
+    const data = await api(port, '');
     expect(data.rows).toHaveLength(1);
     expect(data.rows[0].version).toBe('v9');
     expect(data.query.sort).toBe('startedAt');
@@ -71,20 +83,19 @@ test('GET /stats/api filters by source and winner, sorts by requested column', a
     db.close();
 
     const { port, stop } = await startServer();
-    const get = async (qs: string) => (await fetch(`http://127.0.0.1:${port}/stats/api?${qs}`)).json();
 
-    const onlyLocal = await get('source=local');
+    const onlyLocal = await api(port, 'source=local');
     expect(onlyLocal.rows).toHaveLength(1);
     expect(onlyLocal.rows[0].version).toBe('bbb222');
 
-    const sortedAsc = await get('sort=version&dir=asc');
-    expect(sortedAsc.rows.map((r: { version: string }) => r.version)).toEqual(['aaa111', 'bbb222']);
+    const sortedAsc = await api(port, 'sort=version&dir=asc');
+    expect(sortedAsc.rows.map(r => r.version)).toEqual(['aaa111', 'bbb222']);
 
-    const sortedDesc = await get('sort=version&dir=desc');
-    expect(sortedDesc.rows.map((r: { version: string }) => r.version)).toEqual(['bbb222', 'aaa111']);
+    const sortedDesc = await api(port, 'sort=version&dir=desc');
+    expect(sortedDesc.rows.map(r => r.version)).toEqual(['bbb222', 'aaa111']);
 
     // Неизвестный столбец/направление отбрасываются молча.
-    const bogus = await get('sort=;DROP&dir=sideways');
+    const bogus = await api(port, 'sort=;DROP&dir=sideways');
     expect(bogus.query.sort).toBe('startedAt');
     expect(bogus.query.dir).toBe('desc');
     await stop();

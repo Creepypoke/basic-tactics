@@ -87,6 +87,7 @@ export function targets(state: Battle, u: Unit, command: TargetedAction) {
         default: {
             // Неизвестная команда (вызов из сырого JSON) просто не получает целей.
             const unknown: never = command;
+            // oxlint-disable-next-line typescript/no-meaningless-void-operator -- void гасит unused-local для never-переменной.
             void unknown;
             return new Set<number>();
         }

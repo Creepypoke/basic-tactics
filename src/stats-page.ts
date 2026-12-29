@@ -4,6 +4,7 @@ import type { Battle } from './game/main';
 import type { Game } from './stats';
 
 // Строка таблицы battles: метаданные строки + разобранные score/initial/log.
+// Типы score/winner совпадают с Battle из game/state: winner — число или 'draw' | null.
 export type BattleRow = {
     id: string;
     version: string;
@@ -13,7 +14,7 @@ export type BattleRow = {
     updatedAt: string;
     round: number;
     score: Battle['score'];
-    winner: string | null;
+    winner: Battle['winner'];
     initial: Battle;
     log: Battle['log'];
 };
@@ -26,8 +27,8 @@ export type StatsRow = {
     startedAt: string;
     updatedAt: string;
     round: number;
-    score: [number, number];
-    winner: '0' | '1' | 'draw' | null;
+    score: number[];
+    winner: number | 'draw' | null;
 };
 
 // Направление сортировки по умолчанию для каждой разрешённой колонки.
@@ -44,9 +45,15 @@ export type StatsQuery = {
     source?: 'online' | 'local' | undefined;
     winner?: '0' | '1' | 'draw' | 'none' | undefined;
     version?: string | undefined;
-    sort: keyof typeof SORT_DEFAULTS;
+    sort: SortColumn;
     dir: 'asc' | 'desc';
 };
+
+export type SortColumn = keyof typeof SORT_DEFAULTS;
+
+function isSortColumn(value: string | null): value is SortColumn {
+    return value !== null && Object.hasOwn(SORT_DEFAULTS, value);
+}
 
 // Разбор query-строки запроса к /stats/api. Неверные значения молча заменяются умолчанием.
 export function parseStatsQuery(params: URLSearchParams): StatsQuery {
@@ -55,15 +62,14 @@ export function parseStatsQuery(params: URLSearchParams): StatsQuery {
     const version = params.get('version')?.trim();
     const sort = params.get('sort');
     const dir = params.get('dir');
+    // Неизвестный столбец сортировки отбрасывается к startedAt.
+    const key = isSortColumn(sort) ? sort : 'startedAt';
     return {
         source: source === 'online' || source === 'local' ? source : undefined,
         winner: winner === '0' || winner === '1' || winner === 'draw' || winner === 'none' ? winner : undefined,
         version: version || undefined,
-        sort: sort && sort in SORT_DEFAULTS ? (sort as StatsQuery['sort']) : 'startedAt',
-        dir:
-            dir === 'asc' || dir === 'desc'
-                ? dir
-                : SORT_DEFAULTS[(sort && sort in SORT_DEFAULTS ? sort : 'startedAt') as keyof typeof SORT_DEFAULTS]
+        sort: key,
+        dir: dir === 'asc' || dir === 'desc' ? dir : SORT_DEFAULTS[key]
     };
 }
 
@@ -71,7 +77,15 @@ export function parseStatsQuery(params: URLSearchParams): StatsQuery {
 export function filterSort(battles: BattleRow[], query: StatsQuery): StatsRow[] {
     const rows = battles
         .filter(b => (query.source ? b.source === query.source : true))
-        .filter(b => (query.winner === 'none' ? b.winner === null : query.winner ? b.winner === query.winner : true))
+        .filter(b =>
+            query.winner === 'none'
+                ? b.winner === null
+                : query.winner === 'draw'
+                  ? b.winner === 'draw'
+                  : query.winner
+                    ? b.winner === Number(query.winner)
+                    : true
+        )
         .filter(b => (query.version ? b.version.includes(query.version) : true))
         .map(b => ({
             id: b.id,
@@ -81,8 +95,8 @@ export function filterSort(battles: BattleRow[], query: StatsQuery): StatsRow[] 
             startedAt: b.startedAt,
             updatedAt: b.updatedAt,
             round: b.round,
-            score: b.score as [number, number],
-            winner: b.winner as StatsRow['winner']
+            score: b.score,
+            winner: b.winner
         }));
     const key = query.sort;
     const sign = query.dir === 'asc' ? 1 : -1;
@@ -93,9 +107,9 @@ export function filterSort(battles: BattleRow[], query: StatsQuery): StatsRow[] 
         // null (недоигранная) всегда ниже значений.
         if (x === null) return 1;
         if (y === null) return -1;
-        const aVal = x as string | number,
-            bVal = y as string | number;
-        return (aVal < bVal ? -1 : 1) * sign;
+        // Все оставшиеся значения в колонке одного типа (string или number).
+        // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- Ключ параметризован: TS не выводит общий тип значения.
+        return ((x as string | number) < (y as string | number) ? -1 : 1) * sign;
     });
     return rows;
 }
