@@ -4,6 +4,7 @@ import { newBattle, play, type Battle } from './src/game/main';
 import { parseCommand, parseJoin, parseStream, SNAPSHOT_VERSION } from './src/protocol';
 import { staticResponse } from './src/static';
 import { dataDir, gameVersion, openStats, type Game } from './src/stats';
+import { statsPage, statsResponse } from './src/stats-page';
 
 type Client = { code: string; side: number };
 type Room = {
@@ -91,6 +92,8 @@ export const server = Bun.serve<Client>({
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/battles' && req.method === 'POST') return saveLocal(req);
+        if (path === '/stats') return statsPage(gameVersion());
+        if (path === '/stats/api') return statsResponse(stats.battles(), url.searchParams);
         if (path === '/healthz') return new Response('ok');
         return staticResponse(path, req, production ? 'dist' : 'public');
     },
