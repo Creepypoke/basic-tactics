@@ -60,7 +60,10 @@ export function parseStatsQuery(params: URLSearchParams): StatsQuery {
         winner: winner === '0' || winner === '1' || winner === 'draw' || winner === 'none' ? winner : undefined,
         version: version || undefined,
         sort: sort && sort in SORT_DEFAULTS ? (sort as StatsQuery['sort']) : 'startedAt',
-        dir: dir === 'asc' || dir === 'desc' ? dir : SORT_DEFAULTS[(sort && sort in SORT_DEFAULTS ? sort : 'startedAt') as keyof typeof SORT_DEFAULTS]
+        dir:
+            dir === 'asc' || dir === 'desc'
+                ? dir
+                : SORT_DEFAULTS[(sort && sort in SORT_DEFAULTS ? sort : 'startedAt') as keyof typeof SORT_DEFAULTS]
     };
 }
 
@@ -68,9 +71,7 @@ export function parseStatsQuery(params: URLSearchParams): StatsQuery {
 export function filterSort(battles: BattleRow[], query: StatsQuery): StatsRow[] {
     const rows = battles
         .filter(b => (query.source ? b.source === query.source : true))
-        .filter(b =>
-            query.winner === 'none' ? b.winner === null : query.winner ? b.winner === query.winner : true
-        )
+        .filter(b => (query.winner === 'none' ? b.winner === null : query.winner ? b.winner === query.winner : true))
         .filter(b => (query.version ? b.version.includes(query.version) : true))
         .map(b => ({
             id: b.id,
@@ -86,12 +87,14 @@ export function filterSort(battles: BattleRow[], query: StatsQuery): StatsRow[] 
     const key = query.sort;
     const sign = query.dir === 'asc' ? 1 : -1;
     rows.sort((a, b) => {
-        const x = a[key], y = b[key];
+        const x = a[key],
+            y = b[key];
         if (x === y) return 0;
         // null (недоигранная) всегда ниже значений.
         if (x === null) return 1;
         if (y === null) return -1;
-        const aVal = x as string | number, bVal = y as string | number;
+        const aVal = x as string | number,
+            bVal = y as string | number;
         return (aVal < bVal ? -1 : 1) * sign;
     });
     return rows;
