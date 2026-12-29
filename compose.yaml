@@ -1,0 +1,19 @@
+# Запуск и обновление на сервере: docker compose up -d --pull always
+name: basic-tactics
+
+services:
+    game:
+        image: ghcr.io/creepypoke/basic-tactics:latest
+        restart: unless-stopped
+        ports:
+            - '${PORT:-8080}:8080'
+        environment:
+            # Берётся из окружения или файла .env рядом; без значения не передаётся.
+            TELEGRAM_APP:
+        volumes:
+            - data:/data
+
+volumes:
+    # База партий. Удаляется только явно: docker compose down -v
+    data:
+        name: basic-tactics-data
