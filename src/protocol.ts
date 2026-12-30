@@ -11,9 +11,34 @@ export type Snapshot = {
     connected: boolean;
     watch: string;
     telegram?: string;
+    commandResult?: CommandResult;
 };
 
+export type CommandRequest = { commandId: string; revision: number; action: Action };
+type CommandOutcome = { ok: true } | { ok: false; errorCode: CommandError };
+export type CommandResult = CommandOutcome & { commandId: string; revision: number };
+
+const commandErrors = [
+    'invalid_action',
+    'illegal_action',
+    'opponent_turn',
+    'waiting_for_opponent',
+    'stale_revision',
+    'command_id_conflict',
+    'command_limit'
+] as const;
+export type CommandError = (typeof commandErrors)[number];
+
 const keyPattern = /^[a-f0-9]{32}$/;
+export const commandIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isCommandId(value: unknown): value is string {
+    return typeof value === 'string' && commandIdPattern.test(value);
+}
+
+export function isRevision(value: unknown): value is number {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
 
 export function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -51,6 +76,16 @@ export function parseCommand(input: unknown): Action | null {
         default:
             return null;
     }
+}
+
+export function parseCommandRequest(input: unknown) {
+    if (!isObject(input) || !isCommandId(input.commandId) || !isRevision(input.revision)) return null;
+    return { commandId: input.commandId, revision: input.revision, action: parseCommand(input.action) };
+}
+
+function isCommandResult(value: unknown): value is CommandResult {
+    if (!isObject(value) || !isCommandId(value.commandId) || !isRevision(value.revision)) return false;
+    return value.ok === true || (value.ok === false && commandErrors.some(code => code === value.errorCode));
 }
 
 function isEntry(value: unknown): value is Battle['log'][number] {
@@ -97,12 +132,13 @@ export function isBattle(value: unknown): value is Battle {
 
 function isSnapshot(value: unknown): value is Snapshot {
     if (!isObject(value)) return false;
-    const { version, side, code, watch, connected, telegram, battle } = value;
+    const { version, side, code, watch, connected, telegram, battle, commandResult } = value;
     if (version !== SNAPSHOT_VERSION) return false;
     if (typeof side !== 'number') return false;
     if (typeof code !== 'string' || typeof watch !== 'string') return false;
     if (typeof connected !== 'boolean') return false;
     if (telegram !== undefined && typeof telegram !== 'string') return false;
+    if (commandResult !== undefined && !isCommandResult(commandResult)) return false;
     return isBattle(battle);
 }
 

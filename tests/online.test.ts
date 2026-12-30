@@ -10,6 +10,8 @@ const original = {
 let sockets: FakeSocket[] = [];
 
 class FakeSocket extends EventTarget {
+    static readonly OPEN = 1;
+    readyState = FakeSocket.OPEN;
     closed = false;
     constructor() {
         super();
@@ -17,6 +19,7 @@ class FakeSocket extends EventTarget {
     }
     send() {}
     close() {
+        this.readyState = 3;
         this.closed = true;
         this.dispatchEvent(new CloseEvent('close', { code: 1000 }));
     }
@@ -65,4 +68,27 @@ test('a damaged snapshot of the current version is still a connection error', ()
 
 test('a snapshot of the current version reaches the game', () => {
     expect(receive(snapshot)).toEqual([[snapshot]]);
+});
+
+test('NET-01: an unrelated snapshot cannot confirm a submitted command', async () => {
+    const connection = connect('A1B2C3D4', () => {});
+    const socket = sockets[0];
+    try {
+        const reply = connection.send({
+            commandId: 'host-0',
+            revision: 0,
+            action: { kind: 'deploy', id: 0, cell: 36 }
+        });
+        socket.receive(snapshot);
+        socket.receive({ ...snapshot, commandResult: { commandId: 'other', revision: 0, ok: true } });
+        expect(connection.pending).toBe(true);
+        socket.receive({
+            ...snapshot,
+            commandResult: { commandId: 'host-0', revision: 0, ok: false, errorCode: 'stale_revision' }
+        });
+        expect(await reply).toEqual({ commandId: 'host-0', revision: 0, ok: false, errorCode: 'stale_revision' });
+        expect(connection.pending).toBe(false);
+    } finally {
+        connection.close();
+    }
 });

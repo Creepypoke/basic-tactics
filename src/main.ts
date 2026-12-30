@@ -17,7 +17,7 @@ import { coordinate, passable } from './game/map';
 import { getSkill } from './game/skills';
 import type { BoardView } from './scene';
 import { icon } from './icons';
-import { connect, OUTDATED, report, turnStatus } from './online';
+import { connect, OUTDATED, randomId, report, turnStatus, type ActionResult, type CommandOptions } from './online';
 import { initTelegram, readTelegramLaunch, shareTelegramInvite, withRoom } from './telegram';
 import { registerWebMCP } from './webmcp';
 
@@ -361,13 +361,26 @@ function tap(cell: number) {
     );
 }
 
-async function act(action: Action) {
-    if (!canPlay()) return false;
-    if (online) return online.send(action, battle.log.length);
-    if (!play(battle, action)) return false;
+async function act(
+    action: Action,
+    { revision, commandId }: CommandOptions = { revision: battle.log.length }
+): Promise<ActionResult> {
+    if (!canPlay() && !(online && commandId !== undefined)) return { ok: false, errorCode: 'not_ready' };
+    if (online) {
+        const id = commandId ?? randomId();
+        const reply = await online.send({ action, revision, commandId: id });
+        const receipt = {
+            commandId: id,
+            requestRevision: revision,
+            ...('revision' in reply ? { resultRevision: reply.revision } : {})
+        };
+        return reply.ok ? { ok: true, ...receipt } : { ok: false, errorCode: reply.errorCode, ...receipt };
+    }
+    if (revision !== battle.log.length) return { ok: false, errorCode: 'stale_revision' };
+    if (!play(battle, action)) return { ok: false, errorCode: 'illegal_action' };
     if (battle.winner !== null) report(battle);
     refresh(battle.log.length - 1);
-    return true;
+    return { ok: true };
 }
 
 function refresh(seen?: number) {
