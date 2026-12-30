@@ -45,6 +45,95 @@ function nextSnapshot(ws: WebSocket): Promise<Snapshot | null> {
     );
 }
 
+async function openRoom() {
+    const host = await connect();
+    const room = await exchange(host, { code: '', key });
+    if (!room) throw new Error('Сервер не прислал снимок комнаты');
+    const joined = nextSnapshot(host);
+    const guest = await connect();
+    await exchange(guest, { code: room.code, key: guestKey });
+    await joined;
+    return { host, guest, code: room.code };
+}
+
+function exchange(ws: WebSocket, message: unknown) {
+    const reply = nextSnapshot(ws);
+    ws.send(JSON.stringify(message));
+    return reply;
+}
+
+test('NET-01: the player receives a confirmation for the submitted command', async () => {
+    const { host, guest } = await openRoom();
+    try {
+        const reply = await exchange(host, {
+            commandId: 'deploy-0',
+            revision: 0,
+            action: { kind: 'deploy', id: 0, cell: 36 }
+        });
+        expect(reply).toMatchObject({
+            commandResult: { commandId: 'deploy-0', revision: 1, ok: true },
+            battle: { log: [{ action: { kind: 'deploy', id: 0, cell: 36 } }] }
+        });
+    } finally {
+        host.close();
+        guest.close();
+    }
+}, 500);
+
+test('NET-01: a stale command is rejected with the current state even if the action is now legal', async () => {
+    const { host, guest } = await openRoom();
+    try {
+        await exchange(host, { commandId: 'deploy-0', revision: 0, action: { kind: 'deploy', id: 0, cell: 36 } });
+        const reply = await exchange(guest, {
+            commandId: 'stale-deploy',
+            revision: 0,
+            action: { kind: 'deploy', id: 4, cell: 44 }
+        });
+        expect(reply?.commandResult).toEqual({
+            commandId: 'stale-deploy',
+            revision: 1,
+            ok: false,
+            errorCode: 'stale_revision'
+        });
+        expect(reply?.battle.log).toHaveLength(1);
+        expect(reply?.battle.units[4].cell).toBe(-1);
+    } finally {
+        host.close();
+        guest.close();
+    }
+});
+
+test('NET-01: reconnecting and repeating a command returns its original result without another action', async () => {
+    const { host, guest, code } = await openRoom();
+    const command = { commandId: 'original', revision: 0, action: { kind: 'deploy', id: 0, cell: 36 } };
+    const accepted = await exchange(host, command);
+    await exchange(guest, { commandId: 'original', revision: 1, action: { kind: 'deploy', id: 4, cell: 44 } });
+    const resumed = await connect();
+    try {
+        await exchange(resumed, { code, key });
+        const replay = await exchange(resumed, command);
+        expect(accepted?.commandResult).toEqual({ commandId: 'original', revision: 1, ok: true });
+        expect(replay?.commandResult).toEqual(accepted?.commandResult);
+        expect(replay?.battle.log).toHaveLength(2);
+        const conflict = await exchange(resumed, {
+            ...command,
+            revision: 2,
+            action: { kind: 'deploy', id: 1, cell: 37 }
+        });
+        expect(conflict?.commandResult).toEqual({
+            commandId: 'original',
+            revision: 2,
+            ok: false,
+            errorCode: 'command_id_conflict'
+        });
+        expect(conflict?.battle.log).toHaveLength(2);
+    } finally {
+        host.close();
+        guest.close();
+        resumed.close();
+    }
+});
+
 test('the server sends players a snapshot of the current format version', async () => {
     const host = await connect();
     host.send(JSON.stringify({ code: '', key }));

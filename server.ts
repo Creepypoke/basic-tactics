@@ -1,19 +1,30 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
 import statsHtml from './stats.html';
-import { newBattle, play, type Battle } from './src/game/main';
-import { parseCommand, parseJoin, parseStream, SNAPSHOT_VERSION } from './src/protocol';
+import { at } from './src/game/at';
+import { newBattle, play, type Action, type Battle } from './src/game/main';
+import {
+    parseCommand,
+    parseCommandRequest,
+    parseJoin,
+    parseStream,
+    SNAPSHOT_VERSION,
+    type CommandResult
+} from './src/protocol';
 import { staticResponse } from './src/static';
 import { dataDir, gameVersion, openStats, type Game } from './src/stats';
 import { statsResponse } from './src/stats-page';
 
 type Client = { code: string; side: number };
+type CommandRequest = NonNullable<ReturnType<typeof parseCommandRequest>>;
+type SavedCommand = { request: CommandRequest; result: CommandResult };
 type Room = {
     battle: Battle;
     game: Game;
     watch: string;
     keys: string[];
     players: (ServerWebSocket<Client> | null)[];
+    commands: Map<string, SavedCommand>[];
     updated: number;
 };
 const rooms = new Map<string, Room>();
@@ -60,22 +71,56 @@ function journal(room: Room) {
     return JSON.stringify({ version: SNAPSHOT_VERSION, log: room.battle.log });
 }
 
-function broadcast(room: Room) {
-    room.updated = Date.now();
-    room.players.forEach((ws, side) =>
-        ws?.send(
-            JSON.stringify({
-                version: SNAPSHOT_VERSION,
-                code: ws.data.code,
-                side,
-                battle: room.battle,
-                connected: room.players.every(Boolean),
-                watch: room.watch,
-                telegram: process.env.TELEGRAM_APP
-            })
-        )
+function sendSnapshot(room: Room, ws: ServerWebSocket<Client>, commandResult?: CommandResult) {
+    ws.send(
+        JSON.stringify({
+            version: SNAPSHOT_VERSION,
+            code: ws.data.code,
+            side: ws.data.side,
+            battle: room.battle,
+            connected: room.players.every(Boolean),
+            watch: room.watch,
+            telegram: process.env.TELEGRAM_APP,
+            commandResult
+        })
     );
+}
+
+function broadcast(room: Room, sender?: ServerWebSocket<Client>, commandResult?: CommandResult) {
+    room.updated = Date.now();
+    for (const ws of room.players) if (ws) sendSnapshot(room, ws, ws === sender ? commandResult : undefined);
     if (server.subscriberCount(room.watch)) server.publish(room.watch, journal(room));
+}
+
+function applyCommand(room: Room, side: number, action: Action | null, revision = room.battle.log.length) {
+    if (revision !== room.battle.log.length) return 'stale_revision';
+    if (!action) return 'invalid_action';
+    if (!room.players.every(Boolean)) return 'waiting_for_opponent';
+    if (room.battle.turn !== side) return 'opponent_turn';
+    return play(room.battle, action) ? undefined : 'illegal_action';
+}
+
+function receiveCommand(room: Room, ws: ServerWebSocket<Client>, request: CommandRequest) {
+    const side = ws.data.side;
+    const commands = at(room.commands, side);
+    const previous = commands.get(request.commandId);
+    if (previous && Bun.deepEquals(previous.request, request)) return sendSnapshot(room, ws, previous.result);
+
+    // Keep known IDs until the room expires, including failures, and bound storage per player.
+    const errorCode = previous
+        ? 'command_id_conflict'
+        : commands.size >= 1024
+          ? 'command_limit'
+          : applyCommand(room, side, request.action, request.revision);
+    const result: CommandResult = {
+        commandId: request.commandId,
+        revision: room.battle.log.length,
+        ...(errorCode ? { ok: false, errorCode } : { ok: true })
+    };
+    if (!previous && errorCode !== 'command_limit') commands.set(request.commandId, { request, result });
+    if (errorCode) return sendSnapshot(room, ws, result);
+    save(room.game, room.battle);
+    broadcast(room, ws, result);
 }
 
 export const server = Bun.serve<Client>({
@@ -137,6 +182,7 @@ export const server = Bun.serve<Client>({
                         watch: crypto.randomUUID(),
                         keys: [],
                         players: [null, null],
+                        commands: [new Map<string, SavedCommand>(), new Map<string, SavedCommand>()],
                         updated: Date.now()
                     };
                     rooms.set(code, room);
@@ -158,18 +204,12 @@ export const server = Bun.serve<Client>({
             }
             const { code, side } = ws.data;
             const room = rooms.get(code);
-            const action = parseCommand(msg);
-            if (
-                action &&
-                room &&
-                room.players[side] === ws &&
-                room.players.every(Boolean) &&
-                room.battle.turn === side &&
-                play(room.battle, action)
-            ) {
-                save(room.game, room.battle);
-                broadcast(room);
-            }
+            if (!room || room.players[side] !== ws) return;
+            const request = parseCommandRequest(msg);
+            if (request) return receiveCommand(room, ws, request);
+            if (applyCommand(room, side, parseCommand(msg))) return;
+            save(room.game, room.battle);
+            broadcast(room);
         },
         close(ws) {
             const { code, side } = ws.data;

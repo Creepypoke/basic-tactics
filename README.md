@@ -56,7 +56,11 @@ bun run dev
 
 В фазе `battle` берите координату из `move`, `attack` или `skill` соответствующего бойца. После `move` продолжает ход только `lockedUnit`. Для пропуска действия используйте `{"id":0,"kind":"end"}` без `cell`. В эфире `mode: "live"`, `status: "spectating"` до завершения партии, доступны только данные `state()`.
 
-Действуйте только при `status: "ready"`. Локально агент управляет стороной `turn`, по сети — только `mySide`. При `connecting`, `waiting_for_opponent`, `pending` и `opponent_turn` дождитесь изменения состояния. При `finished` поле `winner` содержит номер стороны или `"draw"`. При `ok: false` проверьте `error` и актуальное состояние перед повтором команды.
+Выбирайте новый ход только при `status: "ready"`. Локально агент управляет стороной `turn`, по сети — только `mySide`. При `connecting`, `waiting_for_opponent`, `pending` и `opponent_turn` дождитесь изменения состояния. При `finished` поле `winner` содержит номер стороны или `"draw"`.
+
+Передавайте в `tactics_play` поле `revision` из снимка, по которому выбран ход. `tactics_preview` сохраняет номер исходного снимка. Если партия успела измениться, `errorCode: "stale_revision"` вернётся с актуальным состоянием. Выберите новый ход по нему. Вызов без `revision` использует состояние на момент вызова.
+
+По сети результат содержит `commandId` и `requestRevision`. `resultRevision` показывает версию партии на момент исходного решения сервера, а `revision` — версию возвращённого снимка. После `timeout` или `disconnected` восстановите связь с той же комнатой и отправьте ту же команду с полученным `commandId` и `revision: requestRevision`. Сервер вернёт исходный результат, даже если очередь уже перешла сопернику. `commandId` можно указать заранее. Он действует в пределах места игрока в комнате, а `revision` в таком вызове обязательна.
 
 Пример для нового локального боя в T3 Preview или консоли браузера, в том числе без нативного WebMCP:
 
@@ -65,7 +69,7 @@ const game = window.basicTactics;
 const { legal, canReady } = game.state();
 const action = canReady ? { kind: 'ready' } : { id: legal[0].id, kind: 'deploy', cell: legal[0].deploy[0] };
 const forecast = await game.preview(action);
-if (forecast.ok) console.log(await game.play(action));
+if (forecast.ok) console.log(await game.play({ ...action, revision: forecast.revision }));
 ```
 
 Для проверки через нативный API Chrome:

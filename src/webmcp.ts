@@ -3,9 +3,24 @@ import { getArena } from './game/arenas';
 import { canReady, occupant, play, selectable, squads, targets, type Action } from './game/main';
 import { coordinate, type Arena } from './game/map';
 import { getSkill } from './game/skills';
-import { turnStatus, type Session } from './online';
+import { turnStatus, type ActionError, type ActionResult, type CommandOptions, type Session } from './online';
+import { isCommandId, isObject, isRevision } from './protocol';
 
-type Dispatch = (action: Action) => Promise<boolean>;
+type Dispatch = (action: Action, options: CommandOptions) => Promise<ActionResult>;
+
+const actionErrors: Record<ActionError, string> = {
+    invalid_action: 'Expected {id, kind, cell}. Use column:row, omit cell for end, omit both id and cell for ready.',
+    illegal_action: 'Illegal action. Choose an id and target from legal.',
+    opponent_turn: 'Wait for your turn.',
+    waiting_for_opponent: 'Wait for the other player to reconnect.',
+    stale_revision: 'State changed. Choose an action from the current legal list and use the current revision.',
+    command_id_conflict: 'This commandId already belongs to a different action or revision.',
+    command_limit: 'The room reached its limit for command IDs for this player.',
+    disconnected: 'Disconnected. Rejoin the same room and retry with the same commandId and requestRevision.',
+    pending: 'Wait for the previous command to finish.',
+    timeout: 'No confirmation received. Rejoin the same room and retry with the same commandId and requestRevision.',
+    not_ready: 'Cannot act in the current state.'
+};
 
 function snapshot(session: Session) {
     const { battle, side } = session;
@@ -21,6 +36,7 @@ function snapshot(session: Session) {
     const available = phase === 'ready' ? battle.units.filter(u => selectable(battle, u)) : [];
     return {
         status: phase,
+        revision: battle.log.length,
         mode: session.spectator ? 'live' : side === null ? 'local' : 'online',
         mySide: side === -1 ? null : side,
         phase: battle.round === 0 ? 'deployment' : 'battle',
@@ -75,8 +91,7 @@ function snapshot(session: Session) {
 }
 
 export function parseAction(arena: Arena, input: unknown): Action | null {
-    if (!input || typeof input !== 'object' || Object.keys(input).some(k => !['id', 'kind', 'cell'].includes(k)))
-        return null;
+    if (!isObject(input) || Object.keys(input).some(k => !['id', 'kind', 'cell'].includes(k))) return null;
     const id = 'id' in input ? input.id : undefined;
     const kind = 'kind' in input ? input.kind : undefined;
     const cell = 'cell' in input ? input.cell : undefined;
@@ -96,60 +111,49 @@ export function createAPI(read: () => Session, dispatch: Dispatch) {
     function state() {
         return snapshot(read());
     }
-    async function run(input: unknown, preview: boolean) {
-        const session = read();
-        const fail = (error: string) => ({ ok: false, error, ...state() });
-        const phase = turnStatus(session);
-        if (phase !== 'ready') return fail(`Cannot act: ${phase}`);
-        const action = parseAction(getArena(session.battle.arenaId), input);
-        if (!action)
-            return fail(
-                'Expected {id, kind, cell}. Use column:row, omit cell for end, omit both id and cell for ready.'
-            );
-        const battle = structuredClone(session.battle);
-        if (!play(battle, action)) return fail('Illegal action. Choose an id and target from legal.');
-        if (preview) return { ok: true, preview: true, ...snapshot({ ...session, battle }) };
-        if (!(await dispatch(action))) return fail('Action not confirmed. Read tactics_state before retrying.');
-        return { ok: true, ...state() };
+    function fail(errorCode: ActionError, error = actionErrors[errorCode]) {
+        return { ok: false as const, errorCode, error, ...state() };
     }
-    return Object.freeze({
-        state,
-        preview: (input: unknown) => run(input, true),
-        play: (input: unknown) => run(input, false)
-    });
+    async function preview(input: unknown) {
+        const session = read();
+        const phase = turnStatus(session);
+        if (phase !== 'ready') return fail('not_ready', `Cannot act: ${phase}`);
+        const action = parseAction(getArena(session.battle.arenaId), input);
+        if (!action) return fail('invalid_action');
+        const battle = structuredClone(session.battle);
+        if (!play(battle, action)) return fail('illegal_action');
+        return { ok: true, preview: true, ...snapshot({ ...session, battle }), revision: session.battle.log.length };
+    }
+    async function submit(input: unknown) {
+        if (!isObject(input)) return fail('invalid_action');
+        const { revision, commandId, ...payload } = input;
+        if (revision !== undefined && !isRevision(revision))
+            return fail('invalid_action', 'Expected a non-negative integer revision from tactics_state.');
+        const session = read();
+        const online = !session.spectator && session.side !== null && session.side >= 0;
+        if (commandId !== undefined && (!isCommandId(commandId) || revision === undefined || !online))
+            return fail(
+                'invalid_action',
+                'commandId is for online play and requires a revision. Use 1–64 letters, digits, underscores or hyphens.'
+            );
+        const phase = turnStatus(session);
+        if (phase === 'pending') return fail('pending');
+        if (phase !== 'ready' && commandId === undefined) return fail('not_ready', `Cannot act: ${phase}`);
+        const action = parseAction(getArena(session.battle.arenaId), payload);
+        if (!action) return fail('invalid_action');
+        const expected = revision ?? session.battle.log.length;
+        if (!online && expected !== session.battle.log.length) return fail('stale_revision');
+        const result = await dispatch(
+            action,
+            commandId === undefined ? { revision: expected } : { revision: expected, commandId }
+        );
+        if (!result.ok) return { ...result, error: actionErrors[result.errorCode], ...state() };
+        return { ...result, ...state() };
+    }
+    return Object.freeze({ state, preview, play: submit });
 }
 
-const actionSchema = {
-    type: 'object',
-    additionalProperties: false,
-    required: ['kind'],
-    properties: {
-        id: { type: 'integer', minimum: 0, description: 'Unit id from legal, not a squad id.' },
-        kind: {
-            type: 'string',
-            enum: ['deploy', 'ready', 'move', 'attack', 'skill', 'end'],
-            description:
-                'Deploy one unit. When canReady, send ready alone. Move locks this unit; attack, skill or end finishes its activation.'
-        },
-        cell: {
-            type: 'string',
-            pattern: '^[1-9][0-9]*:[1-9][0-9]*$',
-            description: 'Copy column:row from the matching action in legal. Omit for end and ready.'
-        }
-    },
-    if: { properties: { kind: { const: 'ready' } } },
-    // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema keyword; its value is not a function.
-    then: { maxProperties: 1 },
-    else: {
-        required: ['id'],
-        if: { properties: { kind: { const: 'end' } } },
-        // oxlint-disable-next-line unicorn/no-thenable -- JSON Schema keyword; its value is not a function.
-        then: { not: { required: ['cell'] } },
-        else: { required: ['cell'] }
-    }
-};
-
-type WebMCPContext = { registerTool(tool: object): void | Promise<void> };
+export type WebMCPContext = { registerTool(tool: object): void | Promise<void> };
 
 declare global {
     interface Document {
@@ -165,23 +169,7 @@ export function registerWebMCP(read: () => Session, dispatch: Dispatch) {
     Object.assign(window, { basicTactics: api });
     const context = document.modelContext ?? navigator.modelContext;
     if (!context?.registerTool) return;
-    const descriptions = {
-        state: 'Read Basic Tactics match, rules, units, scores and legal targets grouped by unit id. Local controls both sides; online only mySide. Act only when status is ready.',
-        preview:
-            'Simulate one legal Basic Tactics action and return the resulting state and next legal targets without changing the game.',
-        play: 'Perform one Basic Tactics action from tactics_state. Returns updated state and legal targets. Online waits for server confirmation. On error check status and legal before retrying.'
-    };
-    for (const key of ['state', 'preview', 'play'] as const) {
-        const tool = {
-            name: `tactics_${key}`,
-            description: descriptions[key],
-            inputSchema:
-                key === 'state' ? { type: 'object', properties: {}, additionalProperties: false } : actionSchema,
-            annotations: { readOnlyHint: key !== 'play' },
-            execute: async (input: unknown) => api[key](input)
-        };
-        void Promise.resolve()
-            .then(() => context.registerTool(tool))
-            .catch(error => console.warn(tool.name, error));
-    }
+    void import('./webmcp-tools')
+        .then(({ registerTools }) => registerTools(context, api))
+        .catch(error => console.warn('WebMCP', error));
 }

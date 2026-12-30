@@ -8,7 +8,7 @@ function setup(battle: Battle) {
     const session: Session = { battle, side: null, connected: false, pending: false };
     const api = createAPI(
         () => session,
-        async action => play(session.battle, action)
+        async action => (play(session.battle, action) ? { ok: true } : { ok: false, errorCode: 'illegal_action' })
     );
     return { session, api };
 }
@@ -128,4 +128,39 @@ test('online play is limited to the connected player and blocks concurrent actio
     expect((await api.play(end)).status).toBe('opponent_turn');
     expect((await api.play({ id: 1, kind: 'end' })).ok).toBe(false);
     expect(api.state().legal).toHaveLength(0);
+});
+
+test('NET-01: an agent can repeat a command from an older revision after losing the reply', async () => {
+    const battle = position(waterArenaId, { '1:3': dummy() }, { '5:3': dummy() });
+    const session: Session = { battle, side: 0, connected: true, pending: false };
+    let first = true;
+    const api = createAPI(
+        () => session,
+        async action => {
+            if (first) {
+                first = false;
+                expect(play(battle, action)).toBe(true);
+                return { ok: false, errorCode: 'timeout', commandId: 'host-0', requestRevision: 0 };
+            }
+            return { ok: true, commandId: 'host-0', requestRevision: 0, resultRevision: 1 };
+        }
+    );
+    const command = { kind: 'end', id: 0, revision: api.state().revision };
+    const lost = await api.play(command);
+    expect(lost).toMatchObject({
+        ok: false,
+        errorCode: 'timeout',
+        commandId: 'host-0',
+        requestRevision: 0,
+        status: 'opponent_turn'
+    });
+    expect(await api.play({ ...command, commandId: 'host-0' })).toMatchObject({
+        ok: true,
+        commandId: 'host-0',
+        requestRevision: 0,
+        resultRevision: 1,
+        revision: 1,
+        status: 'opponent_turn'
+    });
+    expect(battle.log).toHaveLength(1);
 });
