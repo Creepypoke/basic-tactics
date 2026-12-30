@@ -51,10 +51,10 @@ const playSchema = {
 
 export function registerTools(context: WebMCPContext, api: ReturnType<typeof createAPI>) {
     const descriptions = {
-        state: 'Read Basic Tactics match, rules, units, scores and legal targets grouped by unit id. Local controls both sides; online only mySide. Act only when status is ready.',
+        state: 'Call first to read the match. ruleNumbers gives the round limit and points for kills and for holding the beacon. Also returns rules, units, scores and legal targets grouped by unit id. Local controls both sides; online only mySide. Act only when status is ready.',
         preview:
-            'Simulate one legal Basic Tactics action and return the resulting state and next legal targets without changing the game.',
-        play: 'Perform one Basic Tactics action from tactics_state. Send its revision. On timeout or disconnection in online play, retry in the same room with the returned commandId and requestRevision.'
+            'Simulate one legal action without changing the game. Returns its events, the forecast state and the next legal targets.',
+        play: 'Perform one action from tactics_state. Send its revision. Success returns events for the confirmed command and the current state. On timeout or disconnection, retry in the same room with the returned commandId and requestRevision.'
     };
     for (const key of ['state', 'preview', 'play'] as const) {
         const tool = {

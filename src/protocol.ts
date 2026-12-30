@@ -138,8 +138,12 @@ function isSnapshot(value: unknown): value is Snapshot {
     if (typeof code !== 'string' || typeof watch !== 'string') return false;
     if (typeof connected !== 'boolean') return false;
     if (telegram !== undefined && typeof telegram !== 'string') return false;
-    if (commandResult !== undefined && !isCommandResult(commandResult)) return false;
-    return isBattle(battle);
+    if (!isBattle(battle)) return false;
+    if (commandResult === undefined) return true;
+    return (
+        isCommandResult(commandResult) &&
+        (!commandResult.ok || (commandResult.revision > 0 && commandResult.revision <= battle.log.length))
+    );
 }
 
 export function parseSnapshot(input: unknown): Snapshot | null {

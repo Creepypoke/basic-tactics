@@ -376,13 +376,15 @@ async function act(
             requestRevision: revision,
             ...('revision' in reply ? { resultRevision: reply.revision } : {})
         };
-        return reply.ok ? { ok: true, ...receipt } : { ok: false, errorCode: reply.errorCode, ...receipt };
+        return reply.ok
+            ? { ok: true, events: reply.events, ...receipt }
+            : { ok: false, errorCode: reply.errorCode, ...receipt };
     }
     if (revision !== battle.log.length) return { ok: false, errorCode: 'stale_revision' };
     if (!play(battle, action)) return { ok: false, errorCode: 'illegal_action' };
     if (battle.winner !== null) report(battle);
     refresh(battle.log.length - 1);
-    return { ok: true };
+    return { ok: true, events: at(battle.log, battle.log.length - 1).events };
 }
 
 function refresh(seen?: number) {

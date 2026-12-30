@@ -1,3 +1,5 @@
+import { at } from './game/at';
+import type { BattleEvent } from './game/events';
 import type { Battle } from './game/main';
 import {
     isForeignVersion,
@@ -37,10 +39,13 @@ const error: Record<number, string> = {
 };
 
 export type TransportError = 'disconnected' | 'pending' | 'timeout';
-type SendResult = CommandResult | { ok: false; errorCode: TransportError };
+type SendResult =
+    | (CommandResult & { ok: true; events: readonly BattleEvent[] })
+    | (CommandResult & { ok: false })
+    | { ok: false; errorCode: TransportError };
 export type CommandOptions = { revision: number; commandId?: string };
 export type ActionError = CommandError | TransportError | 'not_ready';
-export type ActionResult = ({ ok: true } | { ok: false; errorCode: ActionError }) & {
+export type ActionResult = ({ ok: true; events: readonly BattleEvent[] } | { ok: false; errorCode: ActionError }) & {
     commandId?: string;
     requestRevision?: number;
     resultRevision?: number;
@@ -90,7 +95,11 @@ export function connect(code: string, update: (data: Snapshot | null, error?: st
             if (!data) return fatal(foreign ? OUTDATED : undefined);
             code = data.code;
             const result = data.commandResult;
-            if (pending && result?.commandId === pending.commandId) pending.finish(result);
+            if (pending && result?.commandId === pending.commandId) {
+                pending.finish(
+                    result.ok ? { ...result, events: at(data.battle.log, result.revision - 1).events } : result
+                );
+            }
             update(data);
         });
         ws.addEventListener('close', event => {

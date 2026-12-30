@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { at } from '../src/game/at';
 import { play, type Battle } from '../src/game/main';
 import type { Session } from '../src/online';
 import { createAPI } from '../src/webmcp';
@@ -8,10 +9,56 @@ function setup(battle: Battle) {
     const session: Session = { battle, side: null, connected: false, pending: false };
     const api = createAPI(
         () => session,
-        async action => (play(session.battle, action) ? { ok: true } : { ok: false, errorCode: 'illegal_action' })
+        async action => {
+            if (!play(session.battle, action)) return { ok: false, errorCode: 'illegal_action' };
+            const { log } = session.battle;
+            return { ok: true, events: at(log, log.length - 1).events };
+        }
     );
     return { session, api };
 }
+
+test('VIEW-01, SCORE-01, SCORE-02: the first agent snapshot describes the rules of this battle', () => {
+    const battle = deployment(waterArenaId, [dummy()], [dummy()], { rounds: 3, destroyPoints: 0, beaconPoints: 7 });
+    const { api } = setup(battle);
+    const state = api.state();
+    expect(state.ruleNumbers).toEqual({ rounds: 3, destroyPoints: 0, beaconPoints: 7 });
+    expect(state.ruleNumbers).not.toBe(battle.rules);
+    expect(state.rules).toContain('+0 per kill and +7 for holding the beacon at round end');
+    expect(state.rules).toContain('Round limit is 3');
+});
+
+test('VIEW-01, SK-RAM, SCORE-01: an agent sees damage, displacement and points for one command', async () => {
+    const { api, session } = setup(
+        position(
+            waterArenaId,
+            { '1:3': 'Титан' },
+            { '2:3': dummy({ hp: 1 }), '5:4': dummy() },
+            { rules: { destroyPoints: 7 } }
+        )
+    );
+    const command = { kind: 'skill', id: 0, cell: '2:3' };
+    const forecast = await api.preview(command);
+    if (!forecast.ok) throw new Error('Expected the skill forecast');
+    expect(forecast.revision).toBe(0);
+    expect(forecast.events).toEqual([
+        { kind: 'SkillUsed', id: 0, from: '1:3', target: 1, cell: '2:3', readyAt: 3 },
+        { kind: 'Displaced', id: 1, from: '2:3', to: '3:3', cause: 'push' },
+        { kind: 'Damaged', id: 1, base: 1, bonus: 0, lost: 1 },
+        { kind: 'Destroyed', id: 1 },
+        { kind: 'PointsAwarded', side: 0, points: 7, reason: 'destroyed', id: 1 },
+        { kind: 'ActivationEnded', id: 0 },
+        { kind: 'TurnPassed', side: 1 }
+    ]);
+    expect(at(api.state().units, 1)).toMatchObject({ hp: 1, cell: '2:3' });
+    const committed = await api.play(command);
+    expect(committed).toMatchObject({ ok: true, revision: 1, events: forecast.events });
+    if (!committed.ok) throw new Error('Expected the skill result');
+    const damage = committed.events.find(event => event.kind === 'Damaged');
+    if (!damage) throw new Error('Expected a damage event');
+    damage.lost = 10;
+    expect(at(session.battle.log, 0).events).toContainEqual({ kind: 'Damaged', id: 1, base: 1, bonus: 0, lost: 1 });
+});
 
 test('deployment exposes coordinates, confirms without a unit and starts combat only after two confirmations', async () => {
     const { api } = setup(deployment(waterArenaId, [dummy(), dummy()], [dummy()]));
@@ -142,7 +189,13 @@ test('NET-01: an agent can repeat a command from an older revision after losing 
                 expect(play(battle, action)).toBe(true);
                 return { ok: false, errorCode: 'timeout', commandId: 'host-0', requestRevision: 0 };
             }
-            return { ok: true, commandId: 'host-0', requestRevision: 0, resultRevision: 1 };
+            return {
+                ok: true,
+                commandId: 'host-0',
+                requestRevision: 0,
+                resultRevision: 1,
+                events: at(battle.log, 0).events
+            };
         }
     );
     const command = { kind: 'end', id: 0, revision: api.state().revision };
@@ -154,13 +207,18 @@ test('NET-01: an agent can repeat a command from an older revision after losing 
         requestRevision: 0,
         status: 'opponent_turn'
     });
+    expect(lost).not.toHaveProperty('events');
     expect(await api.play({ ...command, commandId: 'host-0' })).toMatchObject({
         ok: true,
         commandId: 'host-0',
         requestRevision: 0,
         resultRevision: 1,
         revision: 1,
-        status: 'opponent_turn'
+        status: 'opponent_turn',
+        events: [
+            { kind: 'ActivationEnded', id: 0 },
+            { kind: 'TurnPassed', side: 1 }
+        ]
     });
     expect(battle.log).toHaveLength(1);
 });
