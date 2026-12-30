@@ -44,7 +44,7 @@ bun run dev
 
 ## WebMCP для игровых агентов
 
-Начните с [английской памятки по правилам и тактике](public/agent.txt). Игра публикует её по адресу `/agent.txt` и даёт ссылку в описании `tactics_state`. В меню «Правила» доступны английская и [русская версии](public/agent.ru.txt). Русский текст также открывается по `/agent.ru.txt`.
+Начните с [памятки по правилам и тактике](public/agent.txt). Игра публикует её по адресу `/agent.txt` и даёт ссылку в меню «Правила» и в описании `tactics_state`.
 
 Откройте игру в браузере с WebMCP на `localhost` или по HTTPS. Страница регистрирует инструменты через `document.modelContext` (в ранних реализациях — `navigator.modelContext`). Для локальной проверки в Chrome можно включить `chrome://flags/#enable-webmcp-testing`. Отдельный MCP-сервер не нужен.
 
@@ -105,6 +105,7 @@ console.log(JSON.parse(await ctx.executeTool(state, {})));
 | `bun run fmt`                   | Форматирование исходников через Bun fmt                    |
 | `bun run fmt:check`             | Проверка форматирования без записи                         |
 | `bun run lint`                  | Проверка правил Bun lint и типов TypeScript                |
+| `bun run guide:check`           | Проверка, что правка GDD обновила памятку для агентов      |
 | `bun run check`                 | Строгая проверка TypeScript без генерации файлов           |
 | `bun test`                      | Тесты правил боя и API агентов через Bun                   |
 | `bun run vitals [URL]`          | Сборка и лабораторная проверка производительности          |
@@ -121,7 +122,7 @@ console.log(JSON.parse(await ctx.executeTool(state, {})));
 
 В CI то же самое делает workflow [Web Vitals](https://github.com/Creepypoke/basic-tactics/actions/workflows/vitals.yml): три запуска на каждый PR и push в `main`, которые меняют код, ассеты или зависимости. Таблица с медианой видна в сводке и логе запуска, полные отчёты — в артефакте `lighthouse`. Мерж проверка не блокирует, результаты в Git не сохраняются. GitHub хранит логи и артефакты ограниченное время, по умолчанию 90 дней.
 
-После `bun install` выполните `bun run hooks:install`, чтобы перед `git push` проверялись форматирование, линтер, типы и тесты.
+После `bun install` выполните `bun run hooks:install`, чтобы перед `git push` проверялись памятка для агентов, форматирование, линтер, типы и тесты.
 
 ## Статистика партий
 

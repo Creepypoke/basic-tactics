@@ -311,17 +311,11 @@ test('the server stores a finished local battle only if replaying its commands g
     stats.close();
 });
 
-test('VIEW-01: the server publishes both versions of the agent guide as UTF-8 text', async () => {
-    for (const [path, heading, alternate] of [
-        ['/agent.txt', 'Getting started', '/agent.ru.txt'],
-        ['/agent.ru.txt', 'Как начать', '/agent.txt']
-    ] as const) {
-        const response = await fetch(`http://127.0.0.1:${port}${path}`);
-        expect(response.status).toBe(200);
-        expect(response.headers.get('content-type')).toBe('text/plain;charset=utf-8');
-        const body = await response.text();
-        expect(body).toContain(heading);
-        expect(body).toContain('tactics_state');
-        expect(body).toContain(alternate);
-    }
+test('VIEW-01: the server publishes the agent guide as UTF-8 text', async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/agent.txt`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/plain;charset=utf-8');
+    const body = await response.text();
+    expect(body).toContain('Как начать');
+    expect(body).toContain('tactics_state');
 });
