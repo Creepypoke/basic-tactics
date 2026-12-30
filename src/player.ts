@@ -24,6 +24,8 @@ export function createPlayer(battle: Battle, refresh: (seen?: number) => void, f
         stopped = true;
         caption.textContent = text;
         pause.textContent = 'Повтор';
+        // Сброс обязателен: finish() возможен и на паузе, иконка не должна остаться.
+        pause.className = '';
         pause.removeEventListener('click', togglePause);
         pause.addEventListener('click', repeat);
     }
@@ -56,6 +58,7 @@ export function createPlayer(battle: Battle, refresh: (seen?: number) => void, f
     function togglePause() {
         paused = !paused;
         pause.textContent = paused ? 'Продолжить' : 'Пауза';
+        pause.className = paused ? 'paused' : '';
         if (!paused) void advance();
     }
     pause.addEventListener('click', togglePause);

@@ -10,11 +10,11 @@ import { cellAt, dummy, position, waterArenaId } from './setup';
 const originalSkills = { ...skills };
 const originalQuery = Object.getOwnPropertyDescriptor(globalThis, 'document');
 const caption = { textContent: '' };
-let pause = Object.assign(new EventTarget(), { textContent: '' });
+let pause = Object.assign(new EventTarget(), { textContent: '', className: '' });
 
 beforeEach(() => {
     caption.textContent = '';
-    pause = Object.assign(new EventTarget(), { textContent: '' });
+    pause = Object.assign(new EventTarget(), { textContent: '', className: '' });
     Object.defineProperty(globalThis, 'document', {
         configurable: true,
         value: { querySelector: (selector: string) => (selector === '#pause' ? pause : caption) }
@@ -125,6 +125,27 @@ test('VIEW-01: a paused replay waits; an unfinished battle stops at its last com
     expect(initial).toEqual(battle);
     expect(caption.textContent).toBe('Не доиграна');
     expect(pause.textContent).toBe('Повтор');
+});
+
+test('VIEW-01: pausing after the last move ends with the repeat label, not the play icon', async () => {
+    const battle = position(waterArenaId, { '1:1': dummy() }, { '5:5': dummy() });
+    const initial = structuredClone(battle);
+    play(battle, { kind: 'move', id: 0, cell: cellAt(battle, '2:1') });
+    const player = createPlayer(
+        initial,
+        () => {},
+        'Ошибка повтора',
+        () => {}
+    );
+    player.show(battle.log, { complete: true });
+    await Bun.sleep(0);
+    // Пауза, пока таймер последней записи ещё ждёт: finish() сработает на паузе.
+    pause.dispatchEvent(new Event('click'));
+    expect(pause.className).toBe('paused');
+    await Bun.sleep(950);
+    expect(caption.textContent).toBe('Не доиграна');
+    expect(pause.textContent).toBe('Повтор');
+    expect(pause.className).toBe('');
 });
 
 test('VIEW-01: an event that cannot be applied stops the replay with an error', async () => {
