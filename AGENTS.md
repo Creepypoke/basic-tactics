@@ -57,6 +57,7 @@ Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создают�
 | Повтор сохранённой партии             | `src/replay.ts`, `src/player.ts` (общий с `src/live.ts`), `replay()` в `src/stats.ts`, `tests/replay.test.ts`                                                                 |
 | Запуск из Telegram                    | `src/telegram.ts`, `tests/telegram.test.ts`                                                                                                                                   |
 | WebMCP и браузерный API               | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README                                                                                                                     |
+| Ссылки и приглашение ИИ-агента        | `src/invite.ts`, `copy()` в `src/main.ts`, `tests/invite.test.ts`                                                                                                             |
 | Журнал и события                      | `src/game/events.ts`, `src/summary.ts`, `src/journal.ts`, `tests/battle.test.ts`                                                                                              |
 
 ## Инварианты
