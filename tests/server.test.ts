@@ -310,3 +310,10 @@ test('the server stores a finished local battle only if replaying its commands g
     expect(stored[0].log).toEqual(log);
     stats.close();
 });
+
+test('VIEW-01: the server publishes the agent guide as UTF-8 text', async () => {
+    const response = await fetch(`http://127.0.0.1:${port}/agent.txt`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/plain;charset=utf-8');
+    expect(await response.text()).toContain('tactics_state');
+});

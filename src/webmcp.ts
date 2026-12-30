@@ -47,7 +47,7 @@ function snapshot(session: Session) {
         lockedUnit: battle.moved,
         winner: battle.winner,
         squads: squads.map((s, id) => ({ id, name: s.name, score: battle.score[id], ready: battle.ready[id] })),
-        rules: `Read /agent.txt on the game origin for the rules and tactics. Alternate deploying one unit to a legal cell. When canReady, send {kind:"ready"} alone. Both sides confirm before round 1. Alternate one activation per unit per round. Optional move locks the unit. Attack, skill or end finishes its activation. +${battle.rules.destroyPoints} per kill and +${battle.rules.beaconPoints} for holding the beacon at round end. Elimination wins immediately. Higher score wins after ${battle.rules.rounds} rounds; equal scores draw.`,
+        rules: `Rules and tactics: /agent.txt. This match: ${battle.rules.rounds} rounds, +${battle.rules.destroyPoints} per kill, +${battle.rules.beaconPoints} for holding the beacon at round end.`,
         board: {
             width: arena.width,
             height: arena.height,
