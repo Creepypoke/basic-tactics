@@ -54,6 +54,7 @@ Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создают�
 | Отрисовка поля и эффекты              | `src/scene.ts` (Phaser 4), карта `src/game/arena.tmj`                                                                                                                         |
 | Комнаты, реконнект                    | `server.ts`, `src/protocol.ts`, `src/online.ts`, обработчики `join()` и `network()` в `src/main.ts`, `tests/protocol.test.ts`, `tests/server.test.ts`, `tests/online.test.ts` |
 | Статистика партий                     | `src/stats.ts`, вызов `save()` в `server.ts`, `tests/stats.test.ts`, `tests/server.test.ts`                                                                                   |
+| Повтор сохранённой партии             | `src/replay.ts`, `src/player.ts` (общий с `src/live.ts`), `replay()` в `src/stats.ts`, `tests/replay.test.ts`                                                                 |
 | Запуск из Telegram                    | `src/telegram.ts`, `tests/telegram.test.ts`                                                                                                                                   |
 | WebMCP и браузерный API               | `src/webmcp.ts`, `tests/webmcp.test.ts`, примеры в README                                                                                                                     |
 | Журнал и события                      | `src/game/events.ts`, `src/summary.ts`, `src/journal.ts`, `tests/battle.test.ts`                                                                                              |
@@ -84,6 +85,6 @@ Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создают�
 
 1. Используй `tactics_state`, `tactics_preview`, `tactics_play`. В T3 Preview или браузере без WebMCP вызывай `window.basicTactics.state()`, `await window.basicTactics.preview(action)` и `await window.basicTactics.play(action)`. [Пример в README](README.md#webmcp-для-игровых-агентов).
 2. Выбирай только при `status === 'ready'`. В локальном режиме проверь `turn`, если играешь за одну сторону; по сети проверь `mySide`. Выбирай `id` из `legal` и `cell` из списка соответствующего действия этой записи.
-   При `phase === 'deployment'` высаживай по одному бойцу через `{ id, kind: 'deploy', cell }` из `legal[].deploy`. При `canReady` отправь `{ kind: 'ready' }` без `id` и `cell`. В режиме `live` доступен только просмотр.
+   При `phase === 'deployment'` высаживай по одному бойцу через `{ id, kind: 'deploy', cell }` из `legal[].deploy`. При `canReady` отправь `{ kind: 'ready' }` без `id` и `cell`. В режиме `live` (эфир и повтор) доступен только просмотр.
 3. После перемещения используй новые `legal` и `lockedUnit`. Заверши активацию атакой, навыком или `{ id, kind: 'end' }` без `cell`. После атаки или навыка дополнительный `end` пропустит ход другого бойца.
 4. Дожидайся ответа на каждый `play`. При `ok: false` прочитай `error` и получи актуальное состояние перед новым решением. Остановись при `status === 'finished'`; итог бери из `winner` и `squads[].score`.

@@ -1,5 +1,6 @@
 import './stats.css';
 import { at } from './game/at';
+import { SNAPSHOT_VERSION } from './protocol';
 import type { StatsData } from './stats-page';
 import { parseStatsQuery, SORT_DEFAULTS, isSortColumn } from './stats-query';
 import type { StatsRow } from './stats';
@@ -28,6 +29,16 @@ function renderRows(rows: StatsRow[]) {
             td.textContent = String(text);
             td.className = className;
         };
+        const action = tr.insertCell();
+        action.className = 'replay';
+        // Партию другого формата игра показать не сможет.
+        if (row.format === SNAPSHOT_VERSION) {
+            const link = document.createElement('a');
+            link.href = '/?replay=' + encodeURIComponent(row.id);
+            link.textContent = 'Повтор';
+            link.setAttribute('aria-label', 'Повтор партии от ' + formatDate(row.startedAt));
+            action.append(link);
+        } else action.textContent = '—';
         cell(formatDate(row.startedAt));
         cell(row.round, 'num');
         if (row.winner === 0) cell('Шторм', 'outcome team0');
