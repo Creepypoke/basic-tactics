@@ -164,6 +164,14 @@ test('the server stores an unfinished battle after each command and its result a
     for (const entry of log) for (const event of entry.events) applyEvent(initial, event);
     expect({ ...initial, log }).toEqual(battle);
 
+    // VIEW-01: the same record is served as a replay without anything that gives access to the room.
+    const response = await fetch(`http://127.0.0.1:${port}/battles/${stored[0].id}`);
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    expect(JSON.parse(text)).toMatchObject({ version: 1, log, score: [0, 0], winner: 'draw' });
+    for (const secret of [key, guestKey, room.code, room.watch]) expect(text).not.toContain(secret);
+    expect((await fetch(`http://127.0.0.1:${port}/battles/unknown`)).status).toBe(404);
+
     stats.close();
     host.close();
     guest.close();

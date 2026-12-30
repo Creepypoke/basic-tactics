@@ -15,11 +15,11 @@ export type Snapshot = {
 
 const keyPattern = /^[a-f0-9]{32}$/;
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isArray(value: unknown): value is unknown[] {
+export function isArray(value: unknown): value is unknown[] {
     return Array.isArray(value);
 }
 
@@ -85,7 +85,7 @@ function isRules(value: unknown): value is Rules {
     return isInt(beaconPoints) && beaconPoints >= 0;
 }
 
-function isBattle(value: unknown): value is Battle {
+export function isBattle(value: unknown): value is Battle {
     if (!isObject(value)) return false;
     const { arenaId, rules, units, score, ready, round, turn, log } = value;
     if (typeof arenaId !== 'string') return false;

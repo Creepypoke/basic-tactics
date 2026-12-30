@@ -96,6 +96,13 @@ td {
 tbody tr:nth-child(even) {
     background: #252c4a66;
 }
+/* Нажимается вся ячейка, а не только текст. */
+.replay a {
+    display: block;
+    margin: -11px -12px;
+    padding: 11px 12px;
+    color: var(--gold);
+}
 .num {
     text-align: right;
 }
@@ -131,6 +138,10 @@ tbody tr:nth-child(even) {
     }
     th button,
     td {
+        padding-inline: 8px;
+    }
+    .replay a {
+        margin-inline: -8px;
         padding-inline: 8px;
     }
     .top {

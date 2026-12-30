@@ -33,8 +33,10 @@ let battle = newBattle();
 let active = at(battle.units, 0);
 let command: TargetedAction = 'deploy';
 const launch = readTelegramLaunch(location.search, location.hash);
-const live = new URLSearchParams(location.search).get('live');
-const spectator = live !== null;
+const params = new URLSearchParams(location.search);
+const live = params.get('live');
+const replay = params.get('replay');
+const spectator = live !== null || replay !== null;
 let online: ReturnType<typeof connect> | undefined;
 let room = '',
     invite = '',
@@ -599,13 +601,34 @@ async function watchLive(token: string) {
     }
 }
 
+// The board is created for one arena, so a replay mounts it only after its own map has arrived.
+async function watchReplay(id: string) {
+    let opened: Awaited<ReturnType<typeof import('./replay').openReplay>>;
+    try {
+        const { openReplay } = await import('./replay');
+        opened = await openReplay(id);
+    } catch (error) {
+        console.error(error);
+        opened = 'Не удалось загрузить повтор';
+    }
+    if (typeof opened === 'string') {
+        $('#live').textContent = 'Нет повтора';
+        $('#pause').remove();
+        return modal('Повтор', `<p>${opened}</p><a class="button" href="/stats">К списку партий</a>`);
+    }
+    battle = opened.battle;
+    refresh();
+    await mountBoard();
+    opened.play(refresh);
+}
+
 header();
 render();
 // Agents must keep their tools even if the canvas cannot start (no WebGL/Canvas, headless).
 registerWebMCP(session, act);
-void mountBoard();
+if (replay === null) void mountBoard();
 if (launch.isTelegram) initTelegram();
-if (live !== null) {
-    if (wide.matches) void openJournal();
-    void watchLive(live);
-} else if (launch.room) join(launch.room);
+if (spectator && wide.matches) void openJournal();
+if (live !== null) void watchLive(live);
+else if (replay !== null) void watchReplay(replay);
+else if (launch.room) join(launch.room);

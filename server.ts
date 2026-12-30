@@ -93,6 +93,12 @@ export const server = Bun.serve<Client>({
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/battles' && req.method === 'POST') return saveLocal(req);
+        if (path.startsWith('/battles/') && req.method === 'GET') {
+            const replay = stats.replay(path.slice('/battles/'.length));
+            // Недоигранная партия может продолжиться, поэтому ответ не кэшируется.
+            const headers = { 'Cache-Control': 'no-cache' };
+            return replay ? Response.json(replay, { headers }) : new Response('Not found', { status: 404 });
+        }
         if (path === '/stats' && production) return staticResponse('/stats.html', req);
         if (path === '/stats/api') return statsResponse(stats.battleMetadata(), url.searchParams, version);
         if (path === '/healthz') return new Response('ok');
