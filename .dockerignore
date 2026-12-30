@@ -5,6 +5,8 @@
 !package.json
 !bun.lock
 !index.html
+!stats.html
+
 !server.ts
 !src
 !public

@@ -1,10 +1,11 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
+import statsHtml from './stats.html';
 import { newBattle, play, type Battle } from './src/game/main';
 import { parseCommand, parseJoin, parseStream, SNAPSHOT_VERSION } from './src/protocol';
 import { staticResponse } from './src/static';
 import { dataDir, gameVersion, openStats, type Game } from './src/stats';
-import { statsPage, statsResponse } from './src/stats-page';
+import { statsResponse } from './src/stats-page';
 
 type Client = { code: string; side: number };
 type Room = {
@@ -82,7 +83,7 @@ export const server = Bun.serve<Client>({
     development: !production,
     // Самый большой запрос — журнал локальной партии, десятки килобайт.
     maxRequestBodySize: 256 * 1024,
-    routes: production ? {} : { '/': home },
+    routes: production ? {} : { '/': home, '/stats': statsHtml },
     async fetch(req, listener) {
         const url = new URL(req.url),
             path = url.pathname;
@@ -92,8 +93,8 @@ export const server = Bun.serve<Client>({
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/battles' && req.method === 'POST') return saveLocal(req);
-        if (path === '/stats') return statsPage(gameVersion());
-        if (path === '/stats/api') return statsResponse(stats.battles(), url.searchParams);
+        if (path === '/stats' && production) return staticResponse('/stats.html', req);
+        if (path === '/stats/api') return statsResponse(stats.battleMetadata(), url.searchParams, version);
         if (path === '/healthz') return new Response('ok');
         return staticResponse(path, req, production ? 'dist' : 'public');
     },

@@ -1,0 +1,173 @@
+@import '@fontsource/russo-one/latin-400.css';
+@import '@fontsource/russo-one/cyrillic-400.css';
+@import '@fontsource/press-start-2p/latin-400.css';
+@import '@fontsource-variable/golos-text';
+
+:root {
+    color-scheme: dark;
+    --gold: #ffd35a;
+    --cyan: #66d8ff;
+    --muted: #aab4d1;
+    --ink: #0c1025;
+    --title: 'Russo One', sans-serif;
+    --pixel: 'Press Start 2P', monospace;
+    font:
+        16px 'Golos Text Variable',
+        sans-serif;
+    color: #f9f8ff;
+    background: #191b3b;
+}
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: url('../public/dusk.png') center / 100% 100% no-repeat;
+    image-rendering: pixelated;
+}
+button,
+.button,
+input,
+select {
+    font: inherit;
+    color: inherit;
+    border: 1px solid #495177;
+    border-radius: 6px;
+    background: #252c4a;
+    padding: 0;
+    min-height: 42px;
+    touch-action: manipulation;
+}
+button,
+.button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    cursor: pointer;
+    font-weight: 600;
+    user-select: none;
+    box-shadow:
+        inset 0 2px #ffffff0b,
+        inset 0 -3px #0002;
+    -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+    opacity: 0.53;
+    cursor: default;
+}
+button:focus-visible,
+.button:focus-visible {
+    outline: 3px solid white;
+    outline-offset: 2px;
+    z-index: 4;
+}
+@media (hover: hover) {
+    button:hover:enabled,
+    .button:hover {
+        filter: brightness(1.16);
+    }
+}
+button:enabled:active,
+.button:active {
+    transform: translateY(2px);
+}
+svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    shape-rendering: crispEdges;
+}
+img {
+    display: block;
+    image-rendering: pixelated;
+    pointer-events: none;
+}
+h1,
+h2 {
+    font-weight: 400;
+    margin: 0;
+}
+header {
+    background: #101329ed;
+    border-bottom: 2px solid #50527c;
+    box-shadow: 0 4px #0e112449;
+}
+.top {
+    height: 74px;
+    max-width: 1312px;
+    margin: auto;
+    padding: 0 4%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.wordmark {
+    font: 21px var(--pixel);
+    display: flex;
+    align-items: center;
+    gap: 0.42em;
+    text-shadow:
+        0 3px #515879,
+        0 5px #090e21;
+    letter-spacing: -1px;
+}
+.wordmark span {
+    color: var(--gold);
+    text-shadow:
+        0 3px #ae6034,
+        0 5px #090e21;
+}
+.wordmark img {
+    width: 47px;
+    /* без auto высота липнет к presentational hint из атрибута width/height */
+    height: auto;
+    margin-right: 5px;
+}
+.top button,
+.top .button {
+    min-width: 42px;
+    color: #e0e5ff;
+}
+.top .network,
+.top .button {
+    color: var(--cyan);
+    margin-left: auto;
+    padding: 0 16px;
+    border-color: #3a6991;
+    background: #1b3050;
+    font-size: 15px;
+}
+.panel,
+.frame,
+dialog {
+    background: #181d38;
+    border-radius: 9px;
+    border: 2px solid #50577e;
+    box-shadow:
+        0 0 0 3px var(--ink),
+        0 5px 0 3px #090d22,
+        0 12px 24px #070d2966,
+        inset 0 2px 0 #ffffff0b;
+}
+.team0 {
+    --team: #65d6ff;
+    --bar: #42cbff;
+    --tint: #1c4268;
+}
+.team1 {
+    --team: #ff7773;
+    --bar: #ff5851;
+    --tint: #632c46;
+}
+.button {
+    text-decoration: none;
+}
