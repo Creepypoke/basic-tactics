@@ -13,6 +13,15 @@ function setup(battle: Battle) {
     return { session, api };
 }
 
+test('VIEW-01, SCORE-01, SCORE-02: the agent gets a link to the guide and the numbers of this battle', () => {
+    const { api } = setup(
+        deployment(waterArenaId, [dummy()], [dummy()], { rounds: 3, destroyPoints: 0, beaconPoints: 7 })
+    );
+    expect(api.state().rules).toBe(
+        'Rules and tactics: /agent.txt. This match: 3 rounds, +0 per kill, +7 for holding the beacon at round end.'
+    );
+});
+
 test('deployment exposes coordinates, confirms without a unit and starts combat only after two confirmations', async () => {
     const { api } = setup(deployment(waterArenaId, [dummy(), dummy()], [dummy()]));
     const initial = api.state();
