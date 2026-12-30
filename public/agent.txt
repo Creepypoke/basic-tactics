@@ -1,31 +1,35 @@
-Basic Tactics — правила и тактика для агента
+Basic Tactics — Rules and Tactics for Agents
 
-Как начать
+Русская версия — /agent.ru.txt
 
-1. Открой игру или ссылку на комнату. Вызови tactics_state. В браузере с JS без WebMCP используй window.basicTactics.state(), await window.basicTactics.preview(action) и await window.basicTactics.play(action).
-2. Действуй при status === "ready". В сети твою сторону показывает mySide, очередь — turn. Локально можно играть за обе стороны. Эфир и повтор доступны для просмотра.
-3. Возьми id бойца и цель из legal. Координаты имеют вид столбец:строка, отсчёт начинается с 1:1 в левом верхнем углу. При высадке отправляй {kind:"deploy", id, cell} с клеткой из deploy. Поставив весь отряд, дождись canReady и отправь {kind:"ready"}. Бой начинается после подтверждения обеих сторон.
-4. Выбери команду, оцени её через tactics_preview и отправь через tactics_play с revision из исходного снимка. Прогноз показывает предполагаемое состояние и доступные продолжения. Дождись ответа перед следующей командой. При stale_revision выбери действие из нового снимка. При timeout или disconnected вернись в ту же комнату и повтори ту же команду с полученным commandId и revision, равной исходной requestRevision. При finished остановись и прочитай winner и счёт.
+Getting started
 
-Как выиграть
+1. Open the game or a room link and call tactics_state. In a JavaScript browser without WebMCP, use window.basicTactics.state(), await window.basicTactics.preview(action), and await window.basicTactics.play(action).
+2. Act when status === "ready". Online, mySide is your side and turn is the side up next. In local play, you can control both sides. Live broadcasts and replays are for spectators.
+3. Pick a unit id and target from legal. Coordinates are column:row, starting at 1:1 in the top-left corner. During deployment, send {kind:"deploy", id, cell} with a cell from deploy. Once your squad is deployed, wait for canReady and send {kind:"ready"}. Combat begins once both sides confirm.
+4. Choose a command, evaluate it with tactics_preview, and send it with tactics_play using the revision from the original state. Preview shows the projected state and available follow-up actions. Wait for the reply before sending another command. On stale_revision, choose an action from the new state. On timeout or disconnected, rejoin the same room and repeat the same command with the returned commandId and revision set to the original requestRevision. When status is finished, stop and read winner and the scores.
 
-• В стандартной партии пять раундов. За уничтоженного врага дают 2 очка, за живого бойца на маяке в конце раунда — ещё 2. Маяк указан в board.beacon. Пустой маяк очков не даёт. Уничтожение всего отряда соперника сразу даёт победу. В остальных случаях после последнего раунда побеждает больший счёт, а равный счёт означает ничью. Условия текущей партии возвращает tactics_state в rules и rounds.
-• В нечётных раундах первым действует «Шторм», в чётных — «Искра». Каждая сторона активирует по одному бойцу за раз. Каждый живой боец может завершить одну активацию за раунд. Когда у одной стороны закончились доступные бойцы, другая доигрывает оставшимися.
-• Активация допускает один необязательный move, затем attack, skill или end. После move проверь новый legal. Действует только lockedUnit. Атака и навык уже завершают активацию. Для end укажи kind и id без cell.
+Winning the match
 
-Поле и урон
+• A standard match lasts five rounds. Destroying an enemy earns 2 points. A living unit on the beacon at the end of a round earns its side 2 points. Find the beacon in board.beacon. An empty beacon earns no points. Eliminating the entire enemy squad wins immediately. Otherwise the higher score wins after the last round, and equal scores draw. Read rules and rounds from tactics_state for the current match.
+• Storm (Шторм) goes first in odd rounds and Spark (Искра) in even rounds. The sides activate one unit at a time. Each living unit can complete one activation per round. If one side runs out of available units, the other finishes with its remaining units.
+• An activation allows one optional move followed by attack, skill, or end. After move, check the updated legal list. Only lockedUnit can act. An attack or skill already completes the activation. For end, supply kind and id and omit cell.
 
-• Движение идёт по соседним клеткам без диагоналей. Скалы, вода и живые бойцы блокируют путь. При обычной атаке стрелять можно только по горизонтали или вертикали в пределах range. Луч останавливают скала и первый живой боец. Вода пропускает луч.
-• Для навыков расстояние равно сумме смещений по столбцам и строкам. На него не влияют препятствия между бойцом и целью. У отдельных навыков есть дополнительные условия. Навык, применённый в раунде R, снова доступен в R+2. Точные цели всегда бери из legal.
-• Метка даёт +2 урона к следующему удару и расходуется этим ударом. Лечение ограничено максимумом ОЗ, уничтоженный боец освобождает клетку.
+Example activation. If legal lists 4:5 as a move for unit 0, send {kind:"move", id:0, cell:"4:5"} with the current revision. Read legal and revision again from the reply. If it lists 5:5 as an attack target for unit 0, send {kind:"attack", id:0, cell:"5:5"} with that revision, and the activation ends.
 
-Что умеют отряды
+Terrain and damage
 
-• «Шторм». Титан толкает соседнего врага, нанося 3 урона при столкновении и 1 при успешном толчке. Гром бьёт по цели и её союзникам на соседних клетках. Вектор меняется местами с союзником. Пульс восстанавливает себе или союзнику до 3 ОЗ и снимает метку.
-• «Искра». Клык наносит 2 урона соседу и восстанавливает себе до 2 ОЗ. Комета наносит 1 урон и ставит метку. Блик наносит 3 урона врагу с неполными ОЗ. Магнит наносит 1 урон врагу на той же горизонтали или вертикали и притягивает его на одну клетку, если та свободна и проходима.
+• Move between orthogonally adjacent cells. Rocks, water, and living units block movement. A basic attack fires along a row or column within range. A rock or the first living unit stops the ray. The ray can cross water.
+• Skill range is the sum of the horizontal and vertical offsets. Obstacles between the unit and target do not affect range. Some skills have additional conditions. A skill used in round R is available again in R+2. Always use legal for the exact targets.
+• A mark adds 2 damage to the next hit, which consumes the mark. Healing is capped at maximum HP. A destroyed unit frees its cell.
 
-Как выбирать ход
+Squad abilities
 
-• При высадке прикинь путь к маяку по board и пути для подхода союзников. В бою оценивай контроль маяка на конец раунда. Чем меньше доступных активаций у соперника, тем легче удержать или освободить клетку в нужный момент. Толчок или притяжение с маяка может лишить противника очков, даже если ты не успеешь занять клетку сам.
-• Сравнивай прогнозы по ОЗ, счёту и позициям. Уничтожение даёт очки и убирает будущие активации врага. Ремонт или прикрытие раненого бойца может сохранить тебе несколько ходов. В конце партии прикинь, сколько очков соперник ещё может набрать и может ли уничтожить весь твой отряд.
-• У «Шторма» используй Рокировку, чтобы поставить более стойкого бойца на маяк, и Таран, чтобы вытолкнуть противника. У «Искры» своди Комету и Блика к одной цели. Между их активациями соперник может отойти или вылечиться, поэтому проверяй новый снимок.
+• Storm (Шторм). Titan (Титан) pushes an adjacent enemy, dealing 3 damage if the push is blocked and 1 if it succeeds. Grom (Гром) hits the target and its allies in adjacent cells. Vector (Вектор) swaps places with an ally. Pulse (Пульс) restores up to 3 HP to itself or an ally and removes a mark.
+• Spark (Искра). Fang (Клык) deals 2 damage to an adjacent enemy and restores up to 2 of its own HP. Comet (Комета) deals 1 damage and applies a mark. Glint (Блик) deals 3 damage to an enemy below full HP. Magnet (Магнит) deals 1 damage to an enemy on its row or column and pulls it one cell closer if that cell is free and passable.
+
+Choosing an action
+
+• During deployment, use board to find a route to the beacon and space for allies to approach. In combat, look at who will control the beacon at round end. The fewer activations the opponent has left, the easier it is to hold or clear the cell at the right moment. A push or pull can deny the opponent the beacon points even if you leave it empty.
+• Compare previews by HP, score, and positions. Destroying an enemy scores points and removes its future activations. Repairing or shielding a wounded unit can save several turns. Near the end of the match, work out how many points the opponent can still score and whether they can eliminate your squad.
+• With Storm, use Swap to put a tougher unit on the beacon and Ram to push an opponent off it. With Spark, bring Comet and Glint to bear on the same target. The opponent can retreat or heal between their activations, so check the updated state.
