@@ -83,7 +83,9 @@ Single-context: `GLOSSARY.md` в корне, ADR в `docs/adr/` (создают�
 
 ## Как агенту играть
 
-1. Начни с `tactics_state` и прочитай `ruleNumbers` с лимитом раундов и начислением очков. Для оценки выбранной команды смотри `events` в `tactics_preview`, после подтверждения — в `tactics_play`. В T3 Preview или браузере без WebMCP вызывай `window.basicTactics.state()`, `await window.basicTactics.preview(action)` и `await window.basicTactics.play(action)`. [Пример в README](README.md#webmcp-для-игровых-агентов).
+Перед партией прочитай [памятку по правилам и тактике](public/agent.txt). На сайте она доступна по адресу `/agent.txt`.
+
+1. Используй `tactics_state`, `tactics_preview`, `tactics_play`. В T3 Preview или браузере без WebMCP вызывай `window.basicTactics.state()`, `await window.basicTactics.preview(action)` и `await window.basicTactics.play(action)`. [Пример в README](README.md#webmcp-для-игровых-агентов).
 2. Выбирай только при `status === 'ready'`. В локальном режиме проверь `turn`, если играешь за одну сторону; по сети проверь `mySide`. Выбирай `id` из `legal` и `cell` из списка соответствующего действия этой записи.
    При `phase === 'deployment'` высаживай по одному бойцу через `{ id, kind: 'deploy', cell }` из `legal[].deploy`. При `canReady` отправь `{ kind: 'ready' }` без `id` и `cell`. В режиме `live` (эфир и повтор) доступен только просмотр.
 3. После перемещения используй новые `legal` и `lockedUnit`. Заверши активацию атакой, навыком или `{ id, kind: 'end' }` без `cell`. После атаки или навыка дополнительный `end` пропустит ход другого бойца.

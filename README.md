@@ -44,17 +44,15 @@ bun run dev
 
 ## WebMCP для игровых агентов
 
+Начните с [памятки по правилам и тактике](public/agent.txt). Игра публикует её по адресу `/agent.txt` и даёт ссылку в меню «Правила» и в описании `tactics_state`.
+
 Откройте игру в браузере с WebMCP на `localhost` или по HTTPS. Страница регистрирует инструменты через `document.modelContext` (в ранних реализациях — `navigator.modelContext`). Для локальной проверки в Chrome можно включить `chrome://flags/#enable-webmcp-testing`. Отдельный MCP-сервер не нужен.
 
-| Инструмент        | Вход                                    | Результат                                                                          |
-| ----------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
-| `tactics_state`   | `{}`                                    | Правила партии, сторона, очередь, счёт, карта, бойцы и допустимые действия `legal` |
-| `tactics_preview` | `{"id":0,"kind":"deploy","cell":"3:5"}` | События команды и прогноз состояния на копии боя                                   |
-| `tactics_play`    | Те же аргументы                         | События подтверждённой команды и актуальное состояние                              |
-
-Начинайте с `tactics_state`. В `ruleNumbers` уже есть `rounds` (лимит раундов), `destroyPoints` (очки за уничтожение одного врага) и `beaconPoints` (очки за маяк в конце раунда). Текст `rules` описывает порядок активации и победу с учётом этих чисел.
-
-У успешного прогноза и подтверждённой команды `events` содержит события в порядке расчёта. Например, `Damaged.lost` показывает потерянные ОЗ, `Healed.amount` — восстановленные, `Displaced.from` и `to` — клетки смещения, `PointsAwarded.points` и `reason` — начисление очков и его причину. Координаты в событиях используют тот же формат `столбец:строка`, что и `legal`. При повторном запросе в сети `events` относится к исходному `resultRevision`, даже если снимок `revision` уже новее.
+| Инструмент        | Вход                                    | Результат                                                                |
+| ----------------- | --------------------------------------- | ------------------------------------------------------------------------ |
+| `tactics_state`   | `{}`                                    | Сторона, очередь, счёт, карта, бойцы и допустимые действия `legal`       |
+| `tactics_preview` | `{"id":0,"kind":"deploy","cell":"3:5"}` | Прогноз на копии боя, включая доступные после хода цели                  |
+| `tactics_play`    | Те же аргументы                         | Одно действие и обновлённое состояние. В сетевой игре ждёт ответ сервера |
 
 `id` — идентификатор бойца из записи `legal`, а не индекс записи. `cell` — строка `столбец:строка`, начиная с `1:1` в левом верхнем углу. В фазе `deployment` берите координату из `legal[].deploy`. До высадки у бойца `cell: null`. При `canReady: true` список `legal` пуст: отправьте `{"kind":"ready"}` без `id` и `cell`. Готовность сторон видна в `squads[].ready`.
 
@@ -70,14 +68,10 @@ bun run dev
 
 ```js
 const game = window.basicTactics;
-const { legal, canReady, ruleNumbers } = game.state();
-console.log(ruleNumbers);
+const { legal, canReady } = game.state();
 const action = canReady ? { kind: 'ready' } : { id: legal[0].id, kind: 'deploy', cell: legal[0].deploy[0] };
 const forecast = await game.preview(action);
-if (forecast.ok) {
-    console.log(forecast.events);
-    console.log(await game.play({ ...action, revision: forecast.revision }));
-}
+if (forecast.ok) console.log(await game.play({ ...action, revision: forecast.revision }));
 ```
 
 Для проверки через нативный API Chrome:

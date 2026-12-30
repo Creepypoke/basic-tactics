@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { newBattle, play } from '../src/game/main';
+import { newBattle } from '../src/game/main';
 import { connect, OUTDATED } from '../src/online';
 
 const original = {
@@ -80,10 +80,7 @@ test('NET-01: an unrelated snapshot cannot confirm a submitted command', async (
             action: { kind: 'deploy', id: 0, cell: 36 }
         });
         socket.receive(snapshot);
-        socket.receive({
-            ...snapshot,
-            commandResult: { commandId: 'other', revision: 0, ok: false, errorCode: 'stale_revision' }
-        });
+        socket.receive({ ...snapshot, commandResult: { commandId: 'other', revision: 0, ok: true } });
         expect(connection.pending).toBe(true);
         socket.receive({
             ...snapshot,
@@ -91,28 +88,6 @@ test('NET-01: an unrelated snapshot cannot confirm a submitted command', async (
         });
         expect(await reply).toEqual({ commandId: 'host-0', revision: 0, ok: false, errorCode: 'stale_revision' });
         expect(connection.pending).toBe(false);
-    } finally {
-        connection.close();
-    }
-});
-
-test('NET-01: a repeated request gets the events of its own command from a newer snapshot', async () => {
-    const connection = connect('A1B2C3D4', () => {});
-    const request = { commandId: 'host-0', revision: 0, action: { kind: 'deploy', id: 0, cell: 36 } } as const;
-    const battle = newBattle();
-    expect(play(battle, request.action)).toBe(true);
-    expect(play(battle, { kind: 'deploy', id: 4, cell: 44 })).toBe(true);
-    try {
-        const reply = connection.send(request);
-        sockets[0].receive({ ...snapshot, battle, commandResult: { commandId: 'host-0', revision: 1, ok: true } });
-        expect(await reply).toMatchObject({
-            ok: true,
-            revision: 1,
-            events: [
-                { kind: 'Deployed', id: 0, to: 36 },
-                { kind: 'TurnPassed', side: 1 }
-            ]
-        });
     } finally {
         connection.close();
     }

@@ -1,6 +1,5 @@
 import { at } from './game/at';
 import { getArena } from './game/arenas';
-import type { BattleEvent } from './game/events';
 import { canReady, occupant, play, selectable, squads, targets, type Action } from './game/main';
 import { coordinate, type Arena } from './game/map';
 import { getSkill } from './game/skills';
@@ -23,24 +22,6 @@ const actionErrors: Record<ActionError, string> = {
     not_ready: 'Cannot act in the current state.'
 };
 
-function describeEvents(arena: Arena, events: readonly BattleEvent[]) {
-    const position = (cell: number) => coordinate(arena, cell);
-    return events.map(event => {
-        switch (event.kind) {
-            case 'Deployed':
-                return { ...event, to: position(event.to) };
-            case 'Moved':
-            case 'Displaced':
-                return { ...event, from: position(event.from), to: position(event.to) };
-            case 'Attacked':
-            case 'SkillUsed':
-                return { ...event, from: position(event.from), cell: position(event.cell) };
-            default:
-                return { ...event };
-        }
-    });
-}
-
 function snapshot(session: Session) {
     const { battle, side } = session;
     const arena = getArena(battle.arenaId);
@@ -53,7 +34,6 @@ function snapshot(session: Session) {
     });
     const phase = turnStatus(session);
     const available = phase === 'ready' ? battle.units.filter(u => selectable(battle, u)) : [];
-    const ruleNumbers = { ...battle.rules };
     return {
         status: phase,
         revision: battle.log.length,
@@ -62,13 +42,12 @@ function snapshot(session: Session) {
         phase: battle.round === 0 ? 'deployment' : 'battle',
         canReady: phase === 'ready' && canReady(battle),
         round: battle.round,
-        rounds: ruleNumbers.rounds,
+        rounds: battle.rules.rounds,
         turn: battle.turn,
         lockedUnit: battle.moved,
         winner: battle.winner,
         squads: squads.map((s, id) => ({ id, name: s.name, score: battle.score[id], ready: battle.ready[id] })),
-        ruleNumbers,
-        rules: `First alternate deploying one unit to a legal deploy cell. When canReady, send {kind:"ready"} without id or cell. Both sides must confirm before round 1. Alternate one unit at a time, once per round. Optional move locks that unit. Attack, skill or end finishes its activation. +${ruleNumbers.destroyPoints} per kill and +${ruleNumbers.beaconPoints} for holding the beacon at round end. Round limit is ${ruleNumbers.rounds}. Elimination wins immediately. At the round limit the highest score wins, with equal scores drawing.`,
+        rules: `Read /agent.txt on the game origin for the rules and tactics. Alternate deploying one unit to a legal cell. When canReady, send {kind:"ready"} alone. Both sides confirm before round 1. Alternate one activation per unit per round. Optional move locks the unit. Attack, skill or end finishes its activation. +${battle.rules.destroyPoints} per kill and +${battle.rules.beaconPoints} for holding the beacon at round end. Elimination wins immediately. Higher score wins after ${battle.rules.rounds} rounds; equal scores draw.`,
         board: {
             width: arena.width,
             height: arena.height,
@@ -139,18 +118,11 @@ export function createAPI(read: () => Session, dispatch: Dispatch) {
         const session = read();
         const phase = turnStatus(session);
         if (phase !== 'ready') return fail('not_ready', `Cannot act: ${phase}`);
-        const arena = getArena(session.battle.arenaId);
-        const action = parseAction(arena, input);
+        const action = parseAction(getArena(session.battle.arenaId), input);
         if (!action) return fail('invalid_action');
         const battle = structuredClone(session.battle);
         if (!play(battle, action)) return fail('illegal_action');
-        return {
-            ok: true as const,
-            preview: true,
-            ...snapshot({ ...session, battle }),
-            revision: session.battle.log.length,
-            events: describeEvents(arena, at(battle.log, battle.log.length - 1).events)
-        };
+        return { ok: true, preview: true, ...snapshot({ ...session, battle }), revision: session.battle.log.length };
     }
     async function submit(input: unknown) {
         if (!isObject(input)) return fail('invalid_action');
@@ -167,8 +139,7 @@ export function createAPI(read: () => Session, dispatch: Dispatch) {
         const phase = turnStatus(session);
         if (phase === 'pending') return fail('pending');
         if (phase !== 'ready' && commandId === undefined) return fail('not_ready', `Cannot act: ${phase}`);
-        const arena = getArena(session.battle.arenaId);
-        const action = parseAction(arena, payload);
+        const action = parseAction(getArena(session.battle.arenaId), payload);
         if (!action) return fail('invalid_action');
         const expected = revision ?? session.battle.log.length;
         if (!online && expected !== session.battle.log.length) return fail('stale_revision');
@@ -177,7 +148,7 @@ export function createAPI(read: () => Session, dispatch: Dispatch) {
             commandId === undefined ? { revision: expected } : { revision: expected, commandId }
         );
         if (!result.ok) return { ...result, error: actionErrors[result.errorCode], ...state() };
-        return { ...result, ...state(), events: describeEvents(arena, result.events) };
+        return { ...result, ...state() };
     }
     return Object.freeze({ state, preview, play: submit });
 }
