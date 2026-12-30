@@ -430,6 +430,8 @@ function result() {
 }
 function network() {
     if (online) {
+        // Loaded before the click: Safari denies clipboard access once a click has waited for the network.
+        if (room) import('./invite').catch(console.error);
         modal(
             'Сетевая игра',
             `${
@@ -438,6 +440,7 @@ function network() {
           <p>${connected ? 'Соперник подключён' : 'Отправьте ссылку или код второму игроку.'}</p>
           ${launch.isTelegram ? '<button data-btn="share" class="gold">Поделиться в Telegram</button>' : ''}
           <button data-btn="copy"${launch.isTelegram ? '' : ' class="gold"'}>Скопировать ссылку</button>
+          <button data-btn="agent">Пригласить ИИ-агента сыграть</button>
           <button data-btn="audience">Ссылка для зрителей</button>`
                     : '<p>Подключение…</p>'
             }
@@ -574,24 +577,31 @@ async function handleClick(event: MouseEvent) {
         case 'audience': {
             const link = key === 'audience' ? audience : invite;
             if (key === 'share' && shareTelegramInvite(link)) return;
-            const copy = key === 'share' ? (dialog.querySelector<HTMLElement>('[data-btn="copy"]') ?? button) : button;
-            try {
-                await navigator.clipboard.writeText(link);
-                copy.textContent = 'Ссылка скопирована';
-            } catch {
-                const input = document.createElement('input');
-                input.value = link;
-                input.readOnly = true;
-                input.setAttribute('aria-label', 'Ссылка для копирования');
-                copy.replaceWith(input);
-                input.select();
-            }
-            break;
+            return copy(
+                key === 'share' ? (dialog.querySelector<HTMLElement>('[data-btn="copy"]') ?? button) : button,
+                link
+            );
         }
+        case 'agent':
+            return copy(button);
         case 'close':
             return dialog.close();
         default:
             break;
+    }
+}
+
+async function copy(button: HTMLElement, link?: string) {
+    try {
+        const { agentPrompt, copyText } = await import('./invite');
+        await copyText(
+            button,
+            link ?? agentPrompt(location.origin, room),
+            link ? 'Ссылка скопирована' : 'Приглашение скопировано'
+        );
+    } catch (error) {
+        console.error(error);
+        toast('Не удалось скопировать');
     }
 }
 

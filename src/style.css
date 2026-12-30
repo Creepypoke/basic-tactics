@@ -544,10 +544,17 @@ form {
     align-items: end;
     gap: 10px;
 }
-input {
+input,
+textarea {
     width: 100%;
     padding-inline: 10px;
     min-width: 0;
+}
+textarea {
+    margin-top: 14px;
+    padding-block: 10px;
+    height: 180px;
+    resize: none;
 }
 form button:not(.close) {
     width: 40%;
