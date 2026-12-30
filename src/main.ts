@@ -1,7 +1,3 @@
-import '@fontsource/russo-one/latin-400.css';
-import '@fontsource/russo-one/cyrillic-400.css';
-import '@fontsource/press-start-2p/latin-400.css';
-import '@fontsource-variable/golos-text';
 import './style.css';
 import { at } from './game/at';
 import { getArena } from './game/arenas';
@@ -83,7 +79,7 @@ function header() {
         return;
     }
     $('header').innerHTML = `<div class="top">
-        <h1><img src="/swords.png" alt="" width="32" height="32">BASIC <span>TACTICS</span></h1>
+        <h1 class="wordmark"><img src="/swords.png" alt="" width="32" height="32">BASIC <span>TACTICS</span></h1>
         <button data-btn="network" class="network" aria-label="Сетевая игра">${icon('online')}
             ${online ? room || 'Связь…' : '<span>Играть онлайн</span><span class="short">Онлайн</span>'}</button>
         ${journalButton}

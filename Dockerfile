@@ -12,7 +12,7 @@ WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app && mkdir /data && chown app:app /data
 COPY --from=build --chown=app:app /app/dist ./dist
 COPY --from=build --chown=app:app /app/server.ts ./server.ts
-COPY --from=build --chown=app:app /app/index.html ./index.html
+COPY --from=build --chown=app:app /app/index.html /app/stats.html ./
 COPY --from=build --chown=app:app /app/src ./src
 # Коммит сборки записывается в каждую сохранённую партию.
 ARG APP_VERSION=unknown

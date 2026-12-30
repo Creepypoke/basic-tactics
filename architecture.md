@@ -172,6 +172,6 @@ flowchart TD
 
 ## Сборка и развёртывание
 
-[package.json](package.json) определяет команды. В режиме разработки Bun обслуживает HTML с импортами TypeScript и CSS, а ассеты берёт из `public/`. `bun run build` собирает HTML, JS и CSS и копирует `public/*.png` в `dist/`. `bun run start` запускает `server.ts --production` и раздаёт файлы из `dist/`. Сервер запускается из исходников, поэтому при изменении общих правил обновляйте обе части вместе.
+[package.json](package.json) определяет команды. В режиме разработки Bun обслуживает HTML игры и статистики с импортами TypeScript и CSS, а ассеты берёт из `public/`. Обе страницы используют общую тему [src/theme.css](src/theme.css). `bun run build` собирает HTML, JS и CSS и копирует `public/*.png` в `dist/`. `bun run start` запускает `server.ts --production` и раздаёт файлы из `dist/`. Сервер запускается из исходников, поэтому при изменении общих правил обновляйте обе части вместе.
 
 По умолчанию используется `PORT=8080`. База партий лежит в `DATA_DIR` (в образе `/data`) и переживает деплой, если туда подключён том, как в [compose.yaml](compose.yaml). Коммит сборки образ получает через `APP_VERSION`. [Статистика партий](README.md#статистика-партий). Для HTTPS нужен прокси, передающий запросы приложения и WebSocket Upgrade на `/ws` и `/stream` одному процессу. Туда же должен попадать `POST /battles`. [Настройка Mini App](README.md#telegram-mini-app).

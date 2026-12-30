@@ -30,7 +30,7 @@ async function startServer() {
 
 type ApiQuery = { sort: string; dir: string };
 type ApiRow = { id: string; version: string; source: 'online' | 'local'; winner: number | 'draw' | null };
-type ApiResponse = { query: ApiQuery; rows: ApiRow[] };
+type ApiResponse = { query: ApiQuery; rows: ApiRow[]; version: string };
 
 async function api(port: number, qs: string): Promise<ApiResponse> {
     const res = await fetch(`http://127.0.0.1:${port}/stats/api?${qs}`);
@@ -41,19 +41,14 @@ async function api(port: number, qs: string): Promise<ApiResponse> {
 }
 
 test('GET /stats returns HTML page', async () => {
-    const db = openStats(join(dir, 'data'));
-    const b = position(waterArenaId, { '1:1': dummy() }, { '2:2': dummy() });
-    db.save({ id: crypto.randomUUID(), version: 'abc123', source: 'online', initial: JSON.stringify(b) }, b);
-    db.close();
-
     const { port, stop } = await startServer();
     const res = await fetch(`http://127.0.0.1:${port}/stats`);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
     const html = await res.text();
     expect(html).toContain('Статистика');
-    // APP_VERSION подставляется в заголовок страницы.
-    expect(html).toContain('test-commit');
+    expect(html).toContain('К игре');
+    expect(html).toContain('id="game-version"');
     await stop();
 });
 
@@ -67,6 +62,7 @@ test('GET /stats/api returns battles with query metadata', async () => {
     const data = await api(port, '');
     expect(data.rows).toHaveLength(1);
     expect(data.rows[0].version).toBe('v9');
+    expect(data.version).toBe('test-commit');
     expect(data.query.sort).toBe('startedAt');
     expect(data.query.dir).toBe('desc');
     await stop();

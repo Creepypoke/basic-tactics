@@ -1,0 +1,150 @@
+@import './theme.css';
+
+.stats {
+    width: min(100% - 32px, 1120px);
+    margin-inline: auto;
+    padding-block: clamp(24px, 5vw, 52px) 36px;
+    display: grid;
+    gap: 20px;
+}
+.stats-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+}
+.stats-heading h1 {
+    font: clamp(25px, 4vw, 38px) var(--title);
+    text-shadow: 0 3px var(--ink);
+}
+#game-version,
+.revision {
+    font-family: monospace;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+#game-version {
+    min-width: 0;
+}
+.controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px;
+    padding: 14px;
+}
+.controls label {
+    display: grid;
+    gap: 5px;
+    font-size: 0.875rem;
+    color: var(--muted);
+}
+.controls :is(input, select) {
+    padding-inline: 10px;
+    width: 100%;
+    min-width: 0;
+    color: #f9f8ff;
+}
+.table-wrap {
+    overflow-x: auto;
+    border-radius: 7px 7px 0 0;
+}
+.results {
+    min-width: 0;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+}
+th,
+td {
+    text-align: left;
+    white-space: nowrap;
+}
+th {
+    background: var(--ink);
+    padding: 0;
+}
+th button {
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+th button:focus-visible {
+    outline-offset: -3px;
+}
+th[aria-sort] button {
+    color: var(--gold);
+}
+th[aria-sort='ascending'] button::after {
+    content: '↑' / '';
+}
+th[aria-sort='descending'] button::after {
+    content: '↓' / '';
+}
+td {
+    padding: 11px 12px;
+    border-top: 1px solid #495177;
+}
+tbody tr:nth-child(even) {
+    background: #252c4a66;
+}
+.num {
+    text-align: right;
+}
+.num button {
+    justify-content: flex-end;
+}
+.result-score {
+    font: 1rem var(--title);
+}
+.outcome {
+    color: var(--team, var(--muted));
+}
+.outcome.draw {
+    color: var(--gold);
+}
+.message,
+#count {
+    margin: 0;
+    color: var(--muted);
+}
+.message {
+    padding: 28px 12px;
+    text-align: center;
+}
+#count {
+    border-top: 1px solid #495177;
+    padding: 10px 12px;
+    font-size: 0.85rem;
+}
+@media (max-width: 700px) {
+    .hide-s {
+        display: none;
+    }
+    th button,
+    td {
+        padding-inline: 8px;
+    }
+    .top {
+        height: 62px;
+    }
+    .wordmark {
+        font-size: clamp(11px, 3.5vw, 17px);
+    }
+    .wordmark img {
+        width: clamp(25px, 7vw, 40px);
+        margin-right: 0;
+    }
+    .top .button {
+        padding-inline: 10px;
+        white-space: nowrap;
+    }
+}
