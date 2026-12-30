@@ -38,7 +38,8 @@ const SORT_DEFAULTS = {
     round: 'asc',
     version: 'desc',
     source: 'asc',
-    winner: 'asc'
+    winner: 'asc',
+    score: 'desc'
 } as const;
 
 export type StatsQuery = {
@@ -100,6 +101,8 @@ export function filterSort(battles: BattleRow[], query: StatsQuery): StatsRow[] 
         }));
     const key = query.sort;
     const sign = query.dir === 'asc' ? 1 : -1;
+    const comparable = (v: StatsRow[SortColumn]): string | number =>
+        Array.isArray(v) ? (v[0] ?? 0) - (v[1] ?? 0) : typeof v === 'string' ? v : (v ?? 0);
     rows.sort((a, b) => {
         const x = a[key],
             y = b[key];
@@ -107,9 +110,7 @@ export function filterSort(battles: BattleRow[], query: StatsQuery): StatsRow[] 
         // null (недоигранная) всегда ниже значений.
         if (x === null) return 1;
         if (y === null) return -1;
-        // Все оставшиеся значения в колонке одного типа (string или number).
-        // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- Ключ параметризован: TS не выводит общий тип значения.
-        return ((x as string | number) < (y as string | number) ? -1 : 1) * sign;
+        return (comparable(x) < comparable(y) ? -1 : 1) * sign;
     });
     return rows;
 }
@@ -126,7 +127,9 @@ export function statsResponse(battles: BattleRow[], params: URLSearchParams): Re
 // HTML-страница: таблица, фильтры и сортировка по клику на заголовок — всё на клиентском fetch к /stats/api.
 // versionSeed подставляется в заголовок: тесты проверяют, что страница действительно отдаёт данные.
 export function statsPage(versionSeed?: string): Response {
-    const page = versionSeed ? PAGE.replace('__VERSION__', versionSeed) : PAGE;
+    let page = PAGE.replace('__VERSION__', versionSeed ?? '');
+    // Клиентский обработчик сортировки берёт направление по умолчанию из того же SORT_DEFAULTS.
+    page = page.replace('__SORT_DEFAULTS__', JSON.stringify(SORT_DEFAULTS));
     return new Response(page, {
         status: 200,
         headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }
@@ -187,7 +190,7 @@ th.sorted::after { content: attr(data-arrow); margin-left: .3em; }
     <th data-sort="startedAt">Начата</th>
     <th data-sort="round" class="num">Раунд</th>
     <th data-sort="winner">Итог</th>
-    <th class="num">Счёт</th>
+    <th data-sort="score" class="num">Счёт</th>
     <th data-sort="source">Игра</th>
     <th data-sort="version" class="hide-s">Версия</th>
     <th data-sort="updatedAt" class="hide-s">Обновлена</th>
@@ -198,9 +201,10 @@ th.sorted::after { content: attr(data-arrow); margin-left: .3em; }
 <div class="empty" id="empty" hidden>Партий нет</div>
 <script>
 const state = { sort: 'startedAt', dir: 'desc' };
+const SORT_DEFAULTS = __SORT_DEFAULTS__;
 const fmt = iso => iso ? iso.replace('T', ' ').slice(0, 16) : '—';
-const winnerCell = w => w === '0' ? '<span class="w0">Шторм</span>'
-    : w === '1' ? '<span class="w1">Искра</span>'
+const winnerCell = w => w === 0 ? '<span class="w0">Шторм</span>'
+    : w === 1 ? '<span class="w1">Искра</span>'
     : w === 'draw' ? '<span class="wd">ничья</span>'
     : '<span class="wn">недоиграна</span>';
 async function load() {
@@ -238,7 +242,10 @@ for (const th of document.querySelectorAll('th[data-sort]')) {
     th.addEventListener('click', () => {
         const s = th.dataset.sort;
         if (state.sort === s) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
-        else { state.sort = s; state.dir = s === 'startedAt' || s === 'updatedAt' ? 'desc' : 'asc'; }
+        else {
+            state.sort = s;
+            state.dir = SORT_DEFAULTS[s] ?? 'asc';
+        }
         load();
     });
 }
