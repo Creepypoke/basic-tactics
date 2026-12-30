@@ -74,10 +74,12 @@ function header() {
     const journalButton = `<button data-btn="journal" aria-label="Журнал боя" aria-controls="journal" aria-expanded="${journal.open}">
             ${icon('journal')}<span>Журнал</span></button>`;
     if (spectator) {
+        // На повторе есть куда вернуться: главный экран с локальным боем.
+        const back = replay !== null ? '<a class="button" href="/">К игре</a>' : '';
         $('header').innerHTML = `<div class="top broadcast">
             <strong class="team0">${at(squads, 0).name}</strong><span id="live">Связь…</span>
             <strong class="team1">${at(squads, 1).name}</strong>
-            <button id="pause">Пауза</button>${journalButton}</div>`;
+            <button id="pause">Пауза</button>${journalButton}${back}</div>`;
         return;
     }
     $('header').innerHTML = `<div class="top">

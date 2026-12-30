@@ -44,6 +44,11 @@
 .broadcast #pause {
     padding-inline: 12px;
 }
+/* У .top .button из theme.css margin-left: auto, он сбивает центрирование шапки. */
+.broadcast .button {
+    margin-left: 0;
+    white-space: nowrap;
+}
 .short {
     display: none;
 }
@@ -618,7 +623,8 @@ form button:not(.close) {
         margin: 0;
     }
     .top button,
-    .top .network {
+    .top .network,
+    .top .button {
         font-size: 12px;
         min-height: 36px;
         min-width: 36px;
