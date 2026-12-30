@@ -43,3 +43,20 @@ test('stored battles survive reopening and are counted by side for each version 
     ]);
     after.close();
 });
+
+test('stats --json preserves textual winners in the full export', async () => {
+    const db = openStats(dir);
+    for (const side of [0, 1]) {
+        const battle = wonBy(side);
+        db.save({ id: String(side), version: 'v1', source: 'online', initial: JSON.stringify(battle) }, battle);
+    }
+    db.close();
+
+    const cli = Bun.spawn([process.execPath, 'src/stats.ts', '--json'], {
+        env: { ...process.env, DATA_DIR: dir },
+        stdout: 'pipe'
+    });
+    const output: unknown = await new Response(cli.stdout).json();
+    expect(await cli.exited).toBe(0);
+    expect(output).toMatchObject([{ winner: '0' }, { winner: '1' }]);
+});

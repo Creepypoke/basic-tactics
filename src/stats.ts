@@ -23,20 +23,8 @@ type Row = {
     log: string;
 };
 
-// Строка battles после разбора: score — массив, winner — number | 'draw' | null.
-export type ParsedRow = {
-    id: string;
-    version: string;
-    source: Game['source'];
-    format: number;
-    startedAt: string;
-    updatedAt: string;
-    round: number;
-    score: Battle['score'];
-    winner: Battle['winner'];
-    initial: Battle;
-    log: Battle['log'];
-};
+type MetadataRow = Omit<Row, 'initial' | 'log'>;
+export type StatsRow = Omit<MetadataRow, 'score' | 'winner'> & Pick<Battle, 'score' | 'winner'>;
 
 type Summary = {
     version: string;
@@ -50,14 +38,19 @@ type Summary = {
 
 type Stored = { score: Battle['score']; initial: Battle; log: Battle['log'] };
 
-function parseRow(row: Row): ParsedRow {
-    const json = `{"score":${row.score},"initial":${row.initial},"log":${row.log}}`;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- score пишет только save() как JSON массив.
-    const { score, initial, log } = JSON.parse(json) as Stored;
-    // winner в БД — TEXT ('0'/'1'/'draw'/NULL); в Battle это number | 'draw' | null.
-    const winner = row.winner === null ? null : row.winner === 'draw' ? 'draw' : Number(row.winner);
-    const { score: _score, initial: _initial, log: _log } = row;
-    return { ...row, score, initial, log, winner };
+function parseRow({ score, initial, log, ...row }: Row) {
+    const json = `{"score":${score},"initial":${initial},"log":${log}}`;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Эти столбцы пишет только save().
+    return { ...row, ...(JSON.parse(json) as Stored) };
+}
+
+function parseMetadata({ score, winner, ...row }: MetadataRow): StatsRow {
+    return {
+        ...row,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- save() хранит счёт как JSON-массив чисел.
+        score: JSON.parse(score) as Battle['score'],
+        winner: winner === null || winner === 'draw' ? winner : Number(winner)
+    };
 }
 
 export const dataDir = () => process.env.DATA_DIR || 'data';
@@ -99,6 +92,10 @@ export function openStats(dir: string) {
             updatedAt = excluded.updatedAt, round = excluded.round, score = excluded.score,
             winner = excluded.winner, log = excluded.log`);
 
+    const metadata = db.query<MetadataRow, []>(
+        'SELECT id, version, source, format, startedAt, updatedAt, round, score, winner FROM battles ORDER BY rowid'
+    );
+
     return {
         save(game: Game, battle: Battle) {
             upsert.run({
@@ -111,8 +108,11 @@ export function openStats(dir: string) {
                 log: JSON.stringify(battle.log)
             });
         },
-        battles(): ParsedRow[] {
+        battles() {
             return db.query<Row, []>('SELECT * FROM battles ORDER BY rowid').all().map(parseRow);
+        },
+        battleMetadata(): StatsRow[] {
+            return metadata.all().map(parseMetadata);
         },
         summary() {
             return db

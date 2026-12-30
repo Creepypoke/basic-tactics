@@ -72,7 +72,7 @@ test('GET /stats/api returns battles with query metadata', async () => {
     await stop();
 });
 
-test('GET /stats/api filters by source and winner, sorts by requested column', async () => {
+test('GET /stats/api filters by source and sorts by requested column', async () => {
     const db = openStats(join(dir, 'data'));
     const save = (source: 'online' | 'local', version: string) => {
         const b = position(waterArenaId, { '1:1': dummy() }, { '2:2': dummy() });
@@ -99,4 +99,46 @@ test('GET /stats/api filters by source and winner, sorts by requested column', a
     expect(bogus.query.sort).toBe('startedAt');
     expect(bogus.query.dir).toBe('desc');
     await stop();
+});
+
+test('GET /stats/api sorts all outcomes and keeps equal score differences in storage order', async () => {
+    const db = openStats(join(dir, 'data'));
+    function save(id: string, winner: ApiRow['winner'], score: number[]) {
+        const battle = position(waterArenaId, { '1:1': dummy() }, { '2:2': dummy() });
+        battle.winner = winner;
+        battle.score = score;
+        db.save({ id, version: 'v1', source: 'online', initial: JSON.stringify(battle) }, battle);
+    }
+    save('spark', 1, [1, 4]);
+    save('draw', 'draw', [2, 2]);
+    save('storm-first', 0, [3, 0]);
+    save('unfinished', null, [0, 0]);
+    save('storm-second', 0, [5, 2]);
+    db.close();
+
+    const { port, stop } = await startServer();
+    try {
+        expect((await api(port, 'sort=winner')).rows.map(row => row.winner)).toEqual([0, 0, 1, 'draw', null]);
+        expect((await api(port, 'sort=winner&dir=desc')).rows.map(row => row.winner)).toEqual(['draw', 1, 0, 0, null]);
+        expect((await api(port, 'sort=score')).rows.map(row => row.id)).toEqual([
+            'storm-first',
+            'storm-second',
+            'draw',
+            'unfinished',
+            'spark'
+        ]);
+        expect((await api(port, 'sort=score&dir=asc')).rows.map(row => row.id)).toEqual([
+            'spark',
+            'draw',
+            'unfinished',
+            'storm-first',
+            'storm-second'
+        ]);
+        expect((await api(port, 'winner=0')).rows.map(row => row.winner)).toEqual([0, 0]);
+        expect((await api(port, 'winner=1')).rows.map(row => row.winner)).toEqual([1]);
+        expect((await api(port, 'winner=draw')).rows.map(row => row.winner)).toEqual(['draw']);
+        expect((await api(port, 'winner=none')).rows.map(row => row.winner)).toEqual([null]);
+    } finally {
+        await stop();
+    }
 });

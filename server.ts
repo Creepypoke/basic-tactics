@@ -92,8 +92,8 @@ export const server = Bun.serve<Client>({
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/battles' && req.method === 'POST') return saveLocal(req);
-        if (path === '/stats') return statsPage(gameVersion());
-        if (path === '/stats/api') return statsResponse(stats.battles(), url.searchParams);
+        if (path === '/stats') return statsPage(version);
+        if (path === '/stats/api') return statsResponse(stats.battleMetadata(), url.searchParams);
         if (path === '/healthz') return new Response('ok');
         return staticResponse(path, req, production ? 'dist' : 'public');
     },
