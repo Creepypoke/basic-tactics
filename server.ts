@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import home from './index.html';
 import statsHtml from './stats.html';
+import { botReply } from './src/bot';
 import { at } from './src/game/at';
 import { newBattle, play, type Action, type Battle } from './src/game/main';
 import {
@@ -65,6 +66,12 @@ async function saveLocal(req: Request) {
         return new Response('Bad battle', { status: 400 });
     save(game, battle);
     return new Response(null, { status: 204 });
+}
+
+async function receiveTelegram(req: Request) {
+    const reply = botReply(await req.json().catch(() => null), process.env.TELEGRAM_APP);
+    // Без успешного статуса Telegram присылал бы то же обновление снова.
+    return reply ? Response.json(reply) : new Response(null, { status: 204 });
 }
 
 function journal(room: Room) {
@@ -138,6 +145,7 @@ export const server = Bun.serve<Client>({
         }
         if (path === '/ws' && listener.upgrade(req, { data: { code: '', side: -1 } })) return undefined;
         if (path === '/battles' && req.method === 'POST') return saveLocal(req);
+        if (path === '/telegram' && req.method === 'POST') return receiveTelegram(req);
         if (path.startsWith('/battles/') && req.method === 'GET') {
             const replay = stats.replay(path.slice('/battles/'.length));
             // Недоигранная партия может продолжиться, поэтому ответ не кэшируется.

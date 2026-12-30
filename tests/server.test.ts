@@ -319,3 +319,48 @@ test('VIEW-01: the server publishes the agent guide as UTF-8 text', async () => 
     expect(body).toContain('Как начать');
     expect(body).toContain('tactics_state');
 });
+
+function sendUpdate(body: string) {
+    return fetch(`http://127.0.0.1:${port}/telegram`, { method: 'POST', body });
+}
+
+function sendMessage(text: string) {
+    return sendUpdate(JSON.stringify({ update_id: 1, message: { chat: { id: 42 }, text } }));
+}
+
+test('VIEW-01: the bot answers /start with a button that opens the Mini App', async () => {
+    const previous = process.env.TELEGRAM_APP;
+    try {
+        process.env.TELEGRAM_APP = 'my_bot';
+        for (const text of ['/start', '/start payload', '/start@my_bot']) {
+            const response = await sendMessage(text);
+            expect(response.status).toBe(200);
+            // Telegram runs the method from a webhook response only if the body is declared as JSON.
+            expect(response.headers.get('content-type')).toContain('application/json');
+            expect(await response.json()).toMatchObject({
+                method: 'sendMessage',
+                chat_id: 42,
+                reply_markup: { inline_keyboard: [[{ url: 'https://t.me/my_bot?startapp' }]] }
+            });
+        }
+
+        // Telegram redelivers an update until it gets a 2xx status, so ignored updates still succeed.
+        const ignored = [
+            sendMessage('привет'),
+            sendMessage('/started'),
+            sendUpdate('{"update_id":1}'),
+            sendUpdate('null'),
+            sendUpdate('{')
+        ];
+        for (const response of await Promise.all(ignored)) {
+            expect(response.status).toBe(204);
+            expect(await response.text()).toBe('');
+        }
+
+        delete process.env.TELEGRAM_APP;
+        expect((await sendMessage('/start')).status).toBe(204);
+    } finally {
+        if (previous === undefined) delete process.env.TELEGRAM_APP;
+        else process.env.TELEGRAM_APP = previous;
+    }
+});
